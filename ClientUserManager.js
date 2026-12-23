@@ -63,6 +63,7 @@ export class ClientUserManager {
   removeUser(userId) {
     // remove the user by the user's id
     this.users.delete(userId);
+    document.getElementById(userId)?.remove();
   }
 
   addUserToRoom(roomId, userId, slot, shipType, teamId) {

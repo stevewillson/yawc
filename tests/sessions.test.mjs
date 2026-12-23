@@ -1,0 +1,94 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Server } from "../server/Server.ts";
+import { ServerUserManager } from "../server/ServerUserManager.ts";
+import { ServerRoomManager } from "../server/ServerRoomManager.ts";
+import { ServerThread } from "../server/ServerThread.ts";
+
+function setup() {
+  const server = Object.create(Server.prototype);
+  server.clients = new Map();
+  server.userManager = new ServerUserManager(server);
+  server.roomManager = new ServerRoomManager(server);
+  function connect() {
+    const packets = [];
+    const socket = {
+      send(data) {
+        packets.push(JSON.parse(data));
+      },
+      close() {
+        this.onclose();
+      },
+    };
+    new ServerThread(server, socket);
+    const send = (type, fields = {}) =>
+      socket.onmessage({ data: JSON.stringify({ type, ...fields }) });
+    const login = (username, clientVersion = 1.2) =>
+      send("login", { username, clientVersion });
+    return { packets, send, login, socket };
+  }
+  return { server, connect };
+}
+
+test("only accepted logins enter broadcasts, rejected clients can retry", () => {
+  const { server, connect } = setup();
+  const a = connect(), b = connect();
+  a.login("Ada");
+  b.send("listUsers");
+  b.socket.onmessage({ data: "invalid" });
+  assert.equal(b.packets.length, 0);
+  b.login(" Ada ");
+  b.login("Ben", 0);
+  b.login(" ");
+  assert.deepEqual(b.packets.map((p) => p.type), Array(3).fill("loginFailure"));
+  assert.equal(server.clients.size, 1);
+  b.login("Ben");
+  b.login("Extra");
+  assert.equal(server.userManager.users.size, 2);
+  assert.equal(b.packets[3].type, "loginSuccess");
+});
+
+test("logout followed by close removes the player once and frees their name", () => {
+  const { server, connect } = setup();
+  const a = connect(), b = connect();
+  a.login("Ada");
+  b.login("Ben");
+  b.send("logout");
+  b.socket.close();
+  assert.equal(a.packets.filter((p) => p.type === "logout").length, 1);
+  assert.equal(server.clients.size, 1);
+  const c = connect();
+  c.login("Ben");
+  assert.equal(c.packets[0].type, "loginSuccess");
+});
+
+test("lobby chat trims input, ignores empty and oversized messages, and echoes to sender", () => {
+  const { connect } = setup();
+  const a = connect(), b = connect();
+  a.login("Ada");
+  b.login("Ben");
+  for (const message of [null, " ", "x".repeat(501), " Hi "]) {
+    a.send("lobbyMessage", { message });
+  }
+  for (const client of [a, b]) {
+    assert.deepEqual(client.packets.filter((p) => p.type === "lobbyMessage"), [
+      { type: "lobbyMessage", message: "Hi", fromUserId: a.packets[0].userId },
+    ]);
+  }
+});
+
+test("room listings omit the password and joining still checks it", () => {
+  const { connect } = setup();
+  const a = connect(), b = connect();
+  a.login("Ada");
+  b.login("Ben");
+  a.send("createRoom", { hasPassword: true, password: "test" });
+  const { room } = b.packets.find((p) => p.type === "roomInfo");
+  assert.equal(room.isPrivate, true);
+  assert.ok(!("password" in room));
+  const joins = () => b.packets.filter((p) => p.type === "joinRoom").length;
+  b.send("joinRoom", { roomId: room.roomId, password: "wrong" });
+  assert.equal(joins(), 1);
+  b.send("joinRoom", { roomId: room.roomId, password: "test" });
+  assert.equal(joins(), 2);
+});

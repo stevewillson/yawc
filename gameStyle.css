@@ -25,6 +25,8 @@ html,
     color: #FCD39C;
 }
 
+[hidden] { display: none !important; }
+
 .lobbyDiv {
     background-color: #735A49;
 }
@@ -42,6 +44,9 @@ html,
 }
 
 .chatArea {
+    max-height: 45vh;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
     color: white;
 }
 

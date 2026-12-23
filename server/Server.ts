@@ -34,11 +34,8 @@ export class Server {
     }
     const { socket: ws, response } = Deno.upgradeWebSocket(req);
 
-    // add a client
-    let client = new ServerThread(this, ws);
-
-    // add client to a Set of clients using the clientId as the key
-    this.clients.set(client.clientId, client);
+    // A socket joins broadcasts only after its login succeeds.
+    new ServerThread(this, ws);
     return response;
   }
 
