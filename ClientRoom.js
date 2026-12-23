@@ -8,11 +8,11 @@ export class ClientRoom {
 
     this.isPrivate = undefined;
     this.isRanked = undefined;
-    this.isTeamRoom = undefined;
+    this.isTeamRoom = roomPacket.isTeamRoom;
     this.isBigRoom = undefined;
     this.allShipsAllowed = undefined;
     this.allPowerupsAllowed = undefined;
-    this.isBalancedRoom = undefined;
+    this.isBalancedRoom = roomPacket.isBalancedRoom;
 
     this.boardSize = undefined;
     this.text = undefined;
@@ -32,12 +32,11 @@ export class ClientRoom {
         user.roomId = this.roomId;
         user.slot = i;
         user.shipType = 1;
-        user.teamId = 0;
+        user.teamId = roomPacket.teams?.[i] ?? 0;
       }
     }
 
-    // set start status in waiting
-    this.status = "idle";
+    this.status = roomPacket.status ?? "idle";
 
     // used to check if the room sholud be removed after a render
     this.shouldRemove = false;

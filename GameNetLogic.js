@@ -1,3 +1,4 @@
+import { RoomStatus } from "./RoomStatus.js";
 import { ClientRoomManager } from "./ClientRoomManager.js";
 import { ClientUserManager } from "./ClientUserManager.js";
 import { Network } from "./Network.js";
@@ -76,14 +77,15 @@ export class GameNetLogic {
     this.clientRoomManager.setRoomStatus(roomId, status, countdown);
 
     switch (status) {
-      case "playing": {
+      case RoomStatus.IDLE:
+      case RoomStatus.PLAYING: {
         if (this.roomId == roomId) {
           this.gamePanel.roomPanel.setInCountdown(false, countdown);
         }
         break;
       }
 
-      case "countdown": {
+      case RoomStatus.COUNTDOWN: {
         if (this.roomId == roomId) {
           // play a "weapon firing"
           if (this.gamePanel.roomPanel.game.gameNetLogic.soundOn) {
@@ -98,7 +100,7 @@ export class GameNetLogic {
 
       // we also set that the game is over when receiving a "gameEnd" packet
       // this is sent through a room status change
-      case "gameOver": {
+      case RoomStatus.GAMEOVER: {
         if (this.roomId === roomId) {
           // set the game status to gameOver
           this.gamePanel.roomPanel.game.gameOver = true;
@@ -106,7 +108,7 @@ export class GameNetLogic {
         break;
       }
 
-      case "delete": {
+      case RoomStatus.DELETE: {
         // remove the table if it should be deleted
         this.clientRoomManager.removeRoom(roomId);
         break;
@@ -177,7 +179,7 @@ export class GameNetLogic {
         // first show the lobby so errors don't
         // happen when redrawing
         if (this.userId == userId) {
-          // show the lobby
+          this.roomId = null;
           this.gamePanel.showLobby();
         }
 

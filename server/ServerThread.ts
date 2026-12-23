@@ -1,4 +1,4 @@
-import { RoomStatus } from "./RoomStatus.ts";
+import { RoomStatus, type RoomStatusValue } from "./RoomStatus.ts";
 import { ServerUser } from "./ServerUser.ts";
 import { ServerRoom } from "./ServerRoom.ts";
 import { Team } from "./Team.ts";
@@ -24,16 +24,6 @@ export class ServerThread {
     socket.onmessage = (e) => this.processPackets(e.data);
     socket.onclose = () => this.handleUserDisconnect();
     socket.onerror = (error) => console.error("ERROR:", error);
-  }
-
-  handleGameEnd(roomId) {
-    const room = this.server.roomManager.rooms.get(roomId);
-    this.server.roomManager.increaseWinCounts(roomId);
-    room.status = "gameOver";
-    this.server.broadcastGameEnd(roomId);
-    // send a message that the room's status is now "gameOver"
-    this.server.broadcastRoomStatusChange(roomId, room.status, -1);
-    this.server.roomManager.endGameTransition(roomId);
   }
 
   receiveLogin(packet) {
@@ -118,29 +108,10 @@ export class ServerThread {
 
     const room = this.server.roomManager.rooms.get(this.user.roomId);
 
-    // user the room ID here
-    this.server.broadcastUserDestroyed(
-      room.roomId,
-      this.user.userId,
-      killedBy,
-    );
+    if (!room || room.status !== RoomStatus.PLAYING || !this.user.isAlive) return;
     this.user.isAlive = false;
-
-    // check if there are other users that are alive in the room
-    if (this.server.roomManager.numUsersAlive(room.roomId) === 1) {
-      // only one user left, the game is over
-      // TODO - also check in a team game if the team only has users left
-      room.gameOver = true;
-    }
-
-    // check if the game should continue
-    // get the number of players still alive in the room
-    // if > 1 then continue the game
-    // else the game should end
-
-    if (room.gameOver) {
-      this.handleGameEnd(room.roomId);
-    }
+    this.server.broadcastUserDestroyed(room.roomId, this.user.userId, killedBy);
+    return this.server.roomManager.checkGameEnd(room);
   }
 
   receiveUserEvent(packet) {
@@ -155,7 +126,10 @@ export class ServerThread {
   // TODO - make sure that the message sent from the client is formatted properly
   receiveChangeTeam(packet) {
     const teamId = packet.teamId;
-    this.user.setTeamId(teamId);
+    const room = this.server.roomManager.rooms.get(this.user.roomId);
+    if (!room?.isTeamRoom || room.status !== RoomStatus.IDLE) return;
+    if (teamId !== Team.GOLDTEAM && teamId !== Team.BLUETEAM) return;
+    this.user.teamId = teamId;
     this.server.broadcastTeamChange(this.user.roomId, this.user.slot, teamId);
   }
 
@@ -189,7 +163,7 @@ export class ServerThread {
     const boardSize = packet.boardSize;
     const isBalancedRoom = packet.isBalancedRoom;
 
-    if (this.user.room != null) { // prevents spam clicking create room from doing anything
+    if (this.user.roomId != null) { // prevents spam clicking create room from doing anything
       return;
     }
 
@@ -229,7 +203,7 @@ export class ServerThread {
     const password = packet.password;
     const room = this.server.roomManager.rooms.get(roomId);
     // check for undefined if there is no room with that id
-    if (room == undefined || room.isFull() || this.user.roomId == room.roomId) {
+    if (room == undefined || room.isFull() || this.user.roomId != null || room.status !== RoomStatus.IDLE) {
       // room doesn't exist, is full, or the user is already in the room
       return;
     }
@@ -259,15 +233,15 @@ export class ServerThread {
   receiveLeaveRoom() {
     // get the room from the user's Id
     const room = this.server.roomManager.rooms.get(this.user.roomId);
+    if (!room) return;
     this.server.roomManager.removeUserFromRoom(room.roomId, this.user.userId);
     this.server.broadcastLeaveRoom(this.user.userId);
     if (room.numUsers() <= 0) {
       this.server.broadcastRoomStatusChange(room.roomId, RoomStatus.DELETE, -1);
       this.server.roomManager.removeRoom(room.roomId);
+      return;
     }
-    if (room.status == "playing" && room.gameOver) {
-      this.handleGameEnd(room.roomId);
-    }
+    return this.server.roomManager.checkGameEnd(room);
   }
 
   receiveLobbyMessage(packet) {
@@ -298,25 +272,9 @@ export class ServerThread {
   }
 
   // client sent the 'startGame' packet from the room
-  receiveStartGame(packet) {
-    let roomId = packet.roomId;
-    let room = this.server.roomManager.rooms.get(roomId);
-
-    // check some settings for the teams,
-    // TODO - implement teams, for now we will just have single player
-    // games
-    if (room.status == "idle" && room.numUsers() > 1) {
-      if (
-        !room.isTeamRoom ||
-        room.teamSize(Team.GOLDTEAM) == room.teamSize(Team.BLUETEAM) ||
-        !room.isBalancedRoom() &&
-          (room.teamSize(Team.GOLDTEAM) > 0 && room.teamSize(Team.BLUETEAM) > 0)
-      ) {
-        room.status = "countdown";
-        // use the room manager to send out informatino about the room
-        this.server.roomManager.startGameTransition(room.roomId);
-      }
-    }
+  receiveStartGame(packet: { roomId: string }) {
+    if (this.user.roomId !== packet.roomId) return;
+    return this.server.roomManager.startGameTransition(packet.roomId);
   }
 
   sendLobbyMessage(fromUserId: string, message: string) {
@@ -350,18 +308,8 @@ export class ServerThread {
     this.socket.send(JSON.stringify(packet));
   }
 
-  sendRoomStatusChange(roomId: number, status: number, countdown: number) {
-    // 	byte opcode = 66;
-    const packet = {
-      type: "roomStatusChange",
-      roomId,
-      status,
-      countdown,
-    };
-    if (status == 3) {
-      packet.countdown = countdown;
-    }
-    this.socket.send(JSON.stringify(packet));
+  sendRoomStatusChange(roomId: string, status: RoomStatusValue, countdown: number | null) {
+    this.socket.send(JSON.stringify({ type: "roomStatusChange", roomId, status, countdown }));
   }
 
   sendTeamChange(slot, teamId) {
@@ -408,6 +356,10 @@ export class ServerThread {
     });
   }
 
+  teamSlots(room: ServerRoom) {
+    return room.userIds.map((id) => this.server.userManager.users.get(id)?.teamId ?? Team.NOTEAM);
+  }
+
   sendRoom(room) {
     // TODO - don't store the password in the room,
     // make a roomPasswordManager for the server
@@ -415,7 +367,7 @@ export class ServerThread {
     // byte opcode = 101;
     const packet = {
       type: "roomInfo",
-      room,
+      room: { ...room, teams: this.teamSlots(room) },
     };
     this.socket.send(JSON.stringify(packet));
   }
@@ -444,6 +396,7 @@ export class ServerThread {
 
     const packet = {
       type: "startGame",
+      teams: this.teamSlots(this.server.roomManager.rooms.get(roomId)),
       roomId,
     };
     this.socket.send(JSON.stringify(packet));
@@ -577,6 +530,7 @@ export class ServerThread {
       type: "gameEnd",
       isTeamRoom: room.isTeamRoom,
       winnerSlot: room.winnerSlot,
+      wins: room.wins,
     };
     this.socket.send(JSON.stringify(packet));
   }

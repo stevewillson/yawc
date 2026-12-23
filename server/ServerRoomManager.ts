@@ -1,34 +1,30 @@
 import { Team } from "./Team.ts";
-// import { ServerThread } from "./ServerThread.ts";
 import { RoomStatus } from "./RoomStatus.ts";
-// import { ServerRoom } from "./ServerRoom.ts";
-
-// include the RoomTransitionThread class here
-// when a game starts or ends, the room transition thread object is created
+import type { ServerRoom } from "./ServerRoom.ts";
 
 export class ServerRoomManager {
-  // static TABLE_COUNTDOWN = 5;
   static TABLE_COUNTDOWN = 1;
   server;
-  rooms;
+  rooms = new Map<string, ServerRoom>();
   userManager;
 
   constructor(server) {
     this.server = server;
     this.userManager = server.userManager;
-    this.rooms = new Map();
   }
 
   // should also be responsible for adding and removing
   // users from rooms
 
-  addUserToRoom(roomId, userId) {
+  addUserToRoom(roomId: string, userId: string) {
     // add the user to the room in the first open slot
     const user = this.userManager.users.get(userId);
     const room = this.rooms.get(roomId);
 
-    // TODO - check if the room is full
-    if (room.isFull()) {
+    if (
+      !room || room.isFull() || room.status !== RoomStatus.IDLE ||
+      user.roomId != null
+    ) {
       // ERROR, can't add the user to the room because there
       // are no empty slots
       return -1;
@@ -48,11 +44,12 @@ export class ServerRoomManager {
     return slot;
   }
 
-  removeUserFromRoom(roomId, userId) {
+  removeUserFromRoom(roomId: string, userId: string) {
     // get the user by the userId
     const user = this.userManager.users.get(userId);
     // get the room by the room Id
     const room = this.rooms.get(roomId);
+    if (!room) return;
     room.removeUser(userId);
 
     user.roomId = null;
@@ -61,182 +58,91 @@ export class ServerRoomManager {
     user.teamId = null;
   }
 
-  addRoom(room) {
+  addRoom(room: ServerRoom) {
     this.rooms.set(room.roomId, room);
   }
 
-  removeRoom(roomId) {
+  removeRoom(roomId: string) {
     // remove the room with id from the rooms Map
     this.rooms.delete(roomId);
   }
 
-  setUsersAlive(roomId) {
-    // get the users for the room
-    const userIds = this.rooms.get(roomId).userIds;
-    userIds.forEach((userId) => {
-      if (userId != null) {
-        // get the user object and set isAlive = true;
-        this.userManager.users.get(userId).isAlive = true;
-      }
-    });
+  players(room: ServerRoom) {
+    return room.userIds
+      .filter((id): id is string => id !== null)
+      .map((id) => this.userManager.users.get(id));
   }
 
-  numUsersAlive(roomId: string) {
-    const userIds = this.rooms.get(roomId).userIds;
-    let count = 0;
-    userIds.forEach((userId) => {
-      if (userId != null) {
-        // get the user object and set isAlive = true;
-        if (this.userManager.users.get(userId).isAlive) {
-          count++;
-        }
-      }
-    });
-    return count;
+  canStart(room: ServerRoom): boolean {
+    if (room.numUsers() < 2) return false;
+    if (!room.isTeamRoom) return true;
+
+    const players = this.players(room);
+    const gold = players.filter((user) => user.teamId === Team.GOLDTEAM).length;
+    const blue = players.filter((user) => user.teamId === Team.BLUETEAM).length;
+    return gold > 0 && blue > 0 && (!room.isBalancedRoom || gold === blue);
   }
 
-  numUsersAliveForTeam(roomId: string, teamId: number) {
-    const userIds = this.rooms.get(roomId).userIds;
-    let count = 0;
-    userIds.forEach((userId) => {
-      if (userId != null) {
-        const user = this.userManager.users.get(userId);
-        if (user.isAlive && user.teamId == teamId) {
-          count++;
-        }
-      }
-    });
-    return count;
+  checkGameEnd(room: ServerRoom) {
+    if (room.status !== RoomStatus.PLAYING) return;
+    const players = this.players(room);
+    const survivors = players.filter((user) => user.isAlive);
+    const sides = new Set(
+      survivors.map((user) => room.isTeamRoom ? user.teamId : user.slot),
+    );
+    if (sides.size > 1) return;
+
+    room.status = RoomStatus.GAMEOVER;
+    // In team games the result identifies the winning team, including
+    // teammates eliminated earlier in the round.
+    room.winnerSlot = sides.values().next().value ?? -1;
+    for (const user of players) {
+      const side = room.isTeamRoom ? user.teamId : user.slot;
+      if (side === room.winnerSlot) room.wins[user.slot]++;
+    }
+    this.server.broadcastGameEnd(room.roomId);
+    this.server.broadcastRoomStatusChange(room.roomId, room.status, -1);
+    return this.endGameTransition(room);
   }
 
-  gameOver(roomId) {
+  async startGameTransition(roomId: string) {
     const room = this.rooms.get(roomId);
-    if (room.isTeamRoom) {
-      let goldTeamDead =
-        this.numUsersAliveForTeam(room.roomId, Team.GOLDTEAM) == 0;
-      let blueTeamDead =
-        this.numUsersAliveForTeam(room.roomId, Team.BLUETEAM) == 0;
-      return goldTeamDead || blueTeamDead;
+    if (!room || room.status !== RoomStatus.IDLE || !this.canStart(room)) {
+      return;
     }
 
-    return this.numUsersAlive(roomId) == 1;
-  }
-
-  increaseWinCounts(roomId) {
-    const room = this.rooms.get(roomId);
-    const userIds = room.userIds;
-    userIds.forEach((userId) => {
-      if (userId != null) {
-        const user = this.userManager.users.get(userId);
-        if (user.isAlive) {
-          room.wins[user.slot]++;
-          room.winnerSlot = user.slot;
-        }
-      }
-    });
-  }
-
-  teamSize(roomId, teamId: number) {
-    const room = this.rooms.get(roomId);
-    const userIds = room.userIds;
-    let count = 0;
-    userIds.forEach((userId) => {
-      if (userId != null) {
-        const user = this.userManager.users.get(userId);
-        if (user.teamId == teamId) {
-          count++;
-        }
-      }
-    });
-  }
-
-  winnerSlot(roomId) {
-    const room = this.rooms.get(roomId);
-    const userIds = room.userIds;
-    if (room.isTeamRoom) {
-      return this.numUsersAliveForTeam(roomId, Team.GOLDTEAM) > 0
-        ? Team.GOLDTEAM
-        : Team.BLUETEAM;
-    } else {
-      for (let i = 0; i < userIds.length; i++) {
-        if (userIds[i] != null) {
-          const user = this.userManager.users.get(userIds[i]);
-          if (user.isAlive) {
-            return user.slot;
-          }
-        }
-      }
-    }
-    return -1;
-  }
-
-  // start status of 3 causes a countdowntransition to happen
-  // this should be something that executes with successive
-  // broadcasted messages that the room status is changing
-  // need to wait for a second in between the broadcastRoomStatusChange calls
-  // I could just send one message to the client to start the countdown
-  // we also need to check that nobody has left the room while the countdown is taking place
-
-  async startGameTransition(roomId) {
-    const room = this.rooms.get(roomId);
-    let countdown = ServerRoomManager.TABLE_COUNTDOWN;
-    for (let i = 0; i < ServerRoomManager.TABLE_COUNTDOWN; i++) {
-      // want to send a broadcast message every second
-      this.server.broadcastRoomStatusChange(
-        room.roomId,
-        room.status,
-        countdown,
-      );
-      countdown--;
-      // call to utility function to sleep
+    room.status = RoomStatus.COUNTDOWN;
+    for (let count = ServerRoomManager.TABLE_COUNTDOWN; count > 0; count--) {
+      this.server.broadcastRoomStatusChange(roomId, room.status, count);
       await this.sleep(1000);
       if (
-        room.numUsers() < 2 ||
-        room.isTeamRoom &&
-          (room.teamSize(Team.GOLDTEAM) <= 0 ||
-            room.teamSize(Team.BLUETEAM) <= 0) ||
-        room.isBalancedRoom &&
-          (room.teamSize(Team.GOLDTEAM) !=
-            room.teamSize(Team.BLUETEAM))
-      ) {
-        // People left, we need to stop counting down
-        room.status = "idle";
-        this.server.broadcastRoomStatusChange(
-          room.roomId,
-          room.status,
-          ServerRoomManager.TABLE_COUNTDOWN,
-        );
+        this.rooms.get(roomId) !== room || room.status !== RoomStatus.COUNTDOWN
+      ) return;
+      if (!this.canStart(room)) {
+        room.status = RoomStatus.IDLE;
+        this.server.broadcastRoomStatusChange(roomId, room.status, null);
         return;
       }
     }
-    // Game is ready to start
-    room.status = "playing";
-    this.setUsersAlive(room.roomId);
-    this.server.broadcastRoomStatusChange(
-      room.roomId,
-      room.status,
-      null,
-    );
-    this.server.broadcastGameStart(room.roomId);
+
+    room.status = RoomStatus.PLAYING;
+    room.winnerSlot = -1;
+    for (const user of this.players(room)) user.isAlive = true;
+    this.server.broadcastRoomStatusChange(roomId, room.status, null);
+    this.server.broadcastGameStart(roomId);
   }
 
-  // wait 3 seconds and then send a room status change packet
-  // saying that the room is now idle
-  // startStatus of 5 causes an end game transition
-  async endGameTransition(roomId) {
-    // wait for 3 seconds before sending the end game message
+  async endGameTransition(room: ServerRoom) {
     await this.sleep(3000);
-    const room = this.rooms.get(roomId);
-    room.status = "idle";
-    this.server.broadcastRoomStatusChange(
-      room.roomId,
-      room.status,
-      null,
-    );
+    if (
+      this.rooms.get(room.roomId) !== room ||
+      room.status !== RoomStatus.GAMEOVER
+    ) return;
+    room.status = RoomStatus.IDLE;
+    this.server.broadcastRoomStatusChange(room.roomId, room.status, null);
   }
 
-  // utility function to implement async sleep
-  sleep(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+  sleep(ms: number) {
+    return new Promise<void>((resolve) => setTimeout(resolve, ms));
   }
 }
