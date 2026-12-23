@@ -72,6 +72,7 @@ export class ClientUser {
    * Join a room
    */
   joinRoom(roomId, slot, shipType, teamId) {
+    this.teamId = teamId;
     this.isInARoom = true;
     this.roomId = roomId;
     this.slot = slot;
@@ -83,6 +84,7 @@ export class ClientUser {
    * Leave a room
    */
   leaveRoom() {
+    this.teamId = 0;
     this.isInARoom = false;
     this.roomId = null;
 
@@ -152,7 +154,6 @@ export class ClientUser {
       this.portalSprite.killSelf();
       this.portalSprite = null;
     }
-    this.teamId = 0;
   }
 
   draw(context, width, height) {
@@ -232,7 +233,7 @@ export class ClientUser {
     WHUtil.drawScaledPoly(context, polygon, n6);
     context.translate(-n4, -n5);
     if (this.teamId != 0 && room.isTeamRoom) {
-      this.drawTeamShape(context, 1, 1, this.teamId);
+      ClientUser.drawTeamShape(context, 1, 1, this.teamId);
     }
   }
 

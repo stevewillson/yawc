@@ -55,6 +55,7 @@ export class Server {
 
   broadcastRoom(roomId) {
     const room = this.roomManager.rooms.get(roomId);
+    if (!room) return;
     this.clients.values().forEach((client) => client.sendRoom(room));
   }
 
@@ -78,17 +79,19 @@ export class Server {
   broadcastTeamChange(roomId, slot, teamId) {
     // only send to the users in the room
     const room = this.roomManager.rooms.get(roomId);
+    if (!room) return;
     room.userIds.forEach((userId) => {
       const user = this.userManager.users.get(userId);
       if (user != null) {
         const client = this.clients.get(user.clientId);
-        client.sendteamChange(slot, teamId);
+        client.sendTeamChange(slot, teamId);
       }
     });
   }
 
   broadcastGameStart(roomId) {
     const room = this.roomManager.rooms.get(roomId);
+    if (!room) return;
 
     room.userIds.forEach((userId) => {
       if (userId != null) {
@@ -102,6 +105,7 @@ export class Server {
   // b2 is set to 0
   broadcastPowerup(roomId, powerupType, fromUserId, toUserId, b2) {
     const room = this.roomManager.rooms.get(roomId);
+    if (!room) return;
     room.userIds.forEach((userId) => {
       if (userId != null) {
         const user = this.userManager.users.get(userId);
@@ -121,6 +125,7 @@ export class Server {
     shipType,
   ) {
     const room = this.roomManager.rooms.get(roomId);
+    if (!room) return;
     room.userIds.forEach((userId) => {
       if (userId != null) {
         const user = this.userManager.users.get(userId);
@@ -138,6 +143,7 @@ export class Server {
 
   broadcastUserEvent(roomId, eventString) {
     const room = this.roomManager.rooms.get(roomId);
+    if (!room) return;
     room.userIds.forEach((userId) => {
       if (userId != null) {
         const user = this.userManager.users.get(userId);
@@ -149,6 +155,7 @@ export class Server {
 
   broadcastUserDestroyed(roomId, destroyedUserId, killerSlot) {
     const room = this.roomManager.rooms.get(roomId);
+    if (!room) return;
     room.userIds.forEach((userId) => {
       if (userId != null) {
         const user = this.userManager.users.get(userId);
@@ -160,6 +167,7 @@ export class Server {
 
   broadcastGameEnd(roomId) {
     const room = this.roomManager.rooms.get(roomId);
+    if (!room) return;
     room.userIds.forEach((userId) => {
       if (userId != null) {
         const user = this.userManager.users.get(userId);
@@ -177,6 +185,7 @@ export class Server {
 
   broadcastRoomMessage(roomId, fromUserId, message) {
     const room = this.roomManager.rooms.get(roomId);
+    if (!room) return;
     room.userIds.forEach((userId) => {
       if (userId != null) {
         const user = this.userManager.users.get(userId);

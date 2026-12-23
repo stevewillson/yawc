@@ -8,12 +8,6 @@ export class ClientRoomManager {
   static TEAM_BG_COLORS = ["black", "black", "white"];
   static TEAM_NAMES = ["", "Gold Team", "Blue Team"];
 
-  static ROOM_STATUS_IDLE = 0;
-  static ROOM_STATUS_DELETE = 1;
-  static ROOM_STATUS_COUNTDOWN = 3;
-  static ROOM_STATUS_PLAYING = 4;
-  static ROOM_STATUS_GAMEOVER = 5;
-
   constructor(gameNetLogic) {
     this.gameNetLogic = gameNetLogic;
     // change to a array

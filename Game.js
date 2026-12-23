@@ -660,7 +660,7 @@ export class Game {
       const room = this.gameNetLogic.clientRoomManager.getRoomById(
         this.gameNetLogic.roomId,
       );
-      if (user.teamId != 0 && room.isTeamTable && !this.gameOver) {
+      if (user.teamId != 0 && room.isTeamRoom && !this.gameOver) {
         this.drawTeamStuff(context);
       }
 
@@ -878,7 +878,7 @@ export class Game {
       this.gameNetLogic.userId,
     );
     if (user.teamId != 0) {
-      user.drawTeamShape(context, x, y, 3 - user.teamId);
+      ClientUser.drawTeamShape(context, x, y, 3 - user.teamId);
     }
   }
 
@@ -980,9 +980,7 @@ export class Game {
   drawTeamStuff(context) {
     let b = 3 - this.teamId;
 
-    let s = ClientRoomManager.TEAM_NAMES[b];
     let color = ClientRoomManager.TEAM_COLORS[b];
-    let color2 = ClientRoomManager.TEAM_BG_COLORS[b];
     let boardCenterX = this.board.width / 2;
     context.strokeStyle = color;
     context.fillStyle = color;
@@ -1020,51 +1018,6 @@ export class Game {
             }
           }
         }
-      }
-    }
-    if (this.player.getViewRect().intersects(this.rectCenterBox)) {
-      for (let n6 = 0; n6 < 60; n6++) {
-        if (this.novaInfo[n6][0] > 45.0) {
-          this.novaInfo[n6][0] = Math.abs(WHUtil.randInt(45));
-          this.novaInfo[n6][1] = boardCenterX - 5 + WHUtil.randInt(16);
-          this.novaInfo[n6][2] = boardCenterX - 5 + WHUtil.randInt(16);
-          this.novaInfo[n6][3] = (WHUtil.randInt(2) < 1 ? -1 : 1) *
-            Math.random() * 4;
-          this.novaInfo[n6][4] = (WHUtil.randInt(2) < 1 ? -1 : 1) *
-            Math.random() * 4;
-        }
-        let array = this.novaInfo[n6];
-        let n7 = 1;
-        array[n7] += this.novaInfo[n6][3];
-        let array2 = this.novaInfo[n6];
-        let n8 = 2;
-        array2[n8] += this.novaInfo[n6][4];
-        context.fillStyle = this.colors.colors[this.teamID == 1 ? 10 : 0][
-          this.novaInfo[n6][0] / 3
-        ];
-        context.strokeStyle = this.colors.colors[this.teamID == 1 ? 10 : 0][
-          this.novaInfo[n6][0] / 3
-        ];
-        let n9 = 11 - this.novaInfo[n6][0] / 4;
-        if (b == 1) {
-          context.strokeRect(
-            this.novaInfo[n6][1],
-            this.novaInfo[n6][2],
-            n9,
-            n9,
-          );
-        } else {
-          context.arc(
-            this.novaInfo[n6][1],
-            this.novaInfo[n6][2],
-            n9,
-            0,
-            2 * Math.PI,
-          );
-        }
-        let array3 = this.novaInfo[n6];
-        let n10 = 0;
-        array3[n10]++;
       }
     }
   }
@@ -1382,8 +1335,17 @@ export class Game {
   handleGamePacket(gamePacket) {
     const type = gamePacket.type;
     switch (type) {
+      case "teamChange": {
+        const logic = this.gameNetLogic;
+        const current = logic.clientRoomManager.getRoomById(logic.roomId);
+        const user = logic.clientUserManager.users.get(current?.userIds[gamePacket.slot]);
+        if (!user) return;
+        user.teamId = gamePacket.teamId;
+        if (user.userId === logic.userId) this.teamId = user.teamId;
+        this.refreshAll = true;
+        break;
+      }
       case "startGame":
-        // packet now just has the roomId in it
         if (this.gameNetLogic.roomId != gamePacket.roomId) {
           return;
         }
@@ -1392,48 +1354,23 @@ export class Game {
           this.gameNetLogic.roomId,
         );
 
-        // go through the room's userState object to determine who is on what team
-        this.totalOpposingUsers = 0;
-
-        const thisUser = this.gameNetLogic.clientUserManager.users.get(
-          this.gameNetLogic.userId,
+        const users = this.gameNetLogic.clientUserManager.users;
+        room.userIds.forEach((id, slot) => {
+          if (id != null && gamePacket.teams) users.get(id).teamId = gamePacket.teams[slot];
+        });
+        this.teamId = users.get(this.gameNetLogic.userId).teamId;
+        const opponents = room.userIds.filter((id) =>
+          id != null && id !== this.gameNetLogic.userId &&
+          (!room.isTeamRoom || users.get(id).teamId !== this.teamId)
         );
-
-        // only add the portals for opposing users
-        for (let i = 0; i < room.userIds.length; i++) {
-          let shouldAddPortal = false;
-          if (room.userIds[i] != null) {
-            const user = this.gameNetLogic.clientUserManager.users.get(
-              room.userIds[i],
-            );
-
-            if (user.userId != this.gameNetLogic.userId) {
-              // don't add portals for teammates
-              if (room.isTeamRoom) {
-                if (user.teamId != thisUser.teamId) {
-                  this.totalOpposingUsers++;
-                  shouldAddPortal = true;
-                }
-              } else {
-                this.totalOpposingUsers++;
-                shouldAddPortal = true;
-              }
-            }
-
-            let n = 0;
-            if (shouldAddPortal) {
-              let portalSprite = new PortalSprite(
-                n * (360 / this.totalOpposingUsers),
-                this,
-                user,
-              );
-              n++;
-              user.portalSprite = portalSprite;
-              portalSprite.addSelf();
-            } else {
-              user.portalSprite = null;
-            }
-          }
+        this.totalOpposingUsers = opponents.length;
+        for (const id of room.userIds) {
+          if (id == null) continue;
+          const user = users.get(id);
+          const index = opponents.indexOf(id);
+          user.portalSprite = index < 0 ? null :
+            new PortalSprite(index * 360 / opponents.length, this, user);
+          user.portalSprite?.addSelf();
         }
 
         this.mode = "playing";
@@ -1491,9 +1428,14 @@ export class Game {
 
         // check if it is a team room
         if (isTeamRoom) {
-          // TODO - implement teams
-          // set the winning team
-          // get the winning team and then display the winning team's name
+          this.winningUserString = ClientRoomManager.TEAM_NAMES[winnerSlot] + " WON";
+          room.userIds.forEach((id, slot) => {
+            if (id == null) return;
+            const user = this.gameNetLogic.clientUserManager.users.get(id);
+            user.wins = gamePacket.wins[slot];
+            user.gameOver = true;
+          });
+          this.refreshAll = true;
         } else {
           // not a team room
           // get the winning user's id
@@ -1506,7 +1448,7 @@ export class Game {
           } else {
             this.winningUserString = `${winningUser.username} WON`;
           }
-          winningUser.wins++;
+          winningUser.wins = gamePacket.wins?.[winnerSlot] ?? winningUser.wins + 1;
           winningUser.gameOver = true;
           this.refreshUserBar = true;
         }
@@ -1644,68 +1586,20 @@ export class Game {
     const room = this.gameNetLogic.clientRoomManager.getRoomById(
       this.gameNetLogic.roomId,
     );
-    // TODO - check that newly received packets will update the otherBar
-    // check if it is a team room
-    let yOffset = 0;
-    let user;
-    if (room != null && !room.isTeamRoom) {
-      for (let i = 0; i < room.userIds.length; i++) {
-        // don't draw this user's info on the right bar
-        if (
-          room.userIds[i] != null &&
-          this.gameNetLogic.userId != room.userIds[i]
-        ) {
-          // get the user with the userId
-          user = this.gameNetLogic.clientUserManager.users.get(room.userIds[i]);
-          if (forceRefresh || user.refresh) {
-            // why offset by 49?
-            // let n = 49 + user.userHeight * yOffset;
-            let n = user.userHeight * yOffset;
-            // user.setDrawLocation(n, user.userHeight - 1);
-            context.translate(0, n);
-            user.draw(context, 143, user.userHeight - 1);
-            context.translate(0, -n);
-          }
-          yOffset++;
-        }
+    if (!room) return;
+    // The player rows draw their own team markers.
+    let offset = 0;
+    for (const id of room.userIds) {
+      if (id == null || id === this.gameNetLogic.userId) continue;
+      const user = this.gameNetLogic.clientUserManager.users.get(id);
+      if (forceRefresh || user.refresh) {
+        context.save();
+        context.translate(0, offset);
+        user.draw(context, 143, user.userHeight - 1);
+        context.restore();
       }
-      return;
+      offset += user.userHeight;
     }
-
-    user = this.gameNetLogic.clientUserManager.users.get(
-      this.gameNetLogic.userId,
-    );
-    if (user.teamId <= 0) {
-      return;
-    }
-    if (forceRefresh) {
-      this.drawTeamButton(
-        context,
-        ClientRoomManager.TEAM_NAMES[user.teamId],
-        ClientRoomManager.TEAM_COLORS[user.teamId],
-        ClientRoomManager.TEAM_BG_COLORS[user.teamId],
-        0,
-        1,
-        3,
-        144,
-      );
-      this.drawMyTeamPlaceholder(context, 18);
-    }
-    let drawTeam = this.drawTeam(context, 52, user.teamId, forceRefresh);
-    let b2 = 3 - user.teamId;
-    if (forceRefresh) {
-      this.drawTeamButton(
-        context,
-        ClientRoomManager.TEAM_NAMES[b2],
-        ClientRoomManager.TEAM_COLORS[b2],
-        ClientRoomManager.TEAM_BG_COLORS[b2],
-        0,
-        drawTeam,
-        3,
-        144,
-      );
-    }
-    this.drawTeam(context, drawTeam + 18, b2, forceRefresh);
   }
 
   /**

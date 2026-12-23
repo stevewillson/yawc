@@ -1,0 +1,163 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Server } from "../server/Server.ts";
+import { ServerUserManager } from "../server/ServerUserManager.ts";
+import { ServerRoomManager } from "../server/ServerRoomManager.ts";
+import { ServerThread } from "../server/ServerThread.ts";
+import { ServerRoom } from "../server/ServerRoom.ts";
+import { ServerUser } from "../server/ServerUser.ts";
+import { Team } from "../server/Team.ts";
+import { Game } from "../Game.js";
+import { GameNetLogic } from "../GameNetLogic.js";
+
+function fixture(count, team = false, balanced = false) {
+  // Exercise the real broadcasts without opening a listening socket.
+  const server = Object.create(Server.prototype);
+  server.clients = new Map();
+  server.userManager = new ServerUserManager(server);
+  const manager = server.roomManager = new ServerRoomManager(server);
+  const timers = [];
+  manager.sleep = () => new Promise((resolve) => timers.push(resolve));
+  const room = new ServerRoom(false, "", false, true, true, team, 1, balanced);
+  manager.addRoom(room);
+  const clients = Array.from({ length: count }, (_, i) => {
+    const packets = [];
+    const client = new ServerThread(server, {
+      send: (data) => packets.push(JSON.parse(data)),
+    });
+    client.packets = packets;
+    server.clients.set(client.clientId, client);
+    client.user = new ServerUser(client.clientId, "player" + i);
+    server.userManager.addUser(client.user);
+    manager.addUserToRoom(room.roomId, client.user.userId);
+    return client;
+  });
+  async function tick() {
+    assert.ok(timers.length);
+    timers.shift()();
+    await Promise.resolve();
+  }
+  async function start() {
+    const started = clients[0].receiveStartGame(room);
+    await tick();
+    await started;
+    assert.equal(room.status, "playing");
+  }
+  return { clients, start, room, tick, manager };
+}
+
+test("rematches reset survivors and duplicate deaths cannot award extra wins", async () => {
+  const { clients: [a, b, c], start, room, tick } = fixture(3);
+  for (let round = 1; round <= 2; round++) {
+    await start();
+    a.receiveUserDestroyed({});
+    a.receiveUserDestroyed({});
+    assert.equal(room.status, "playing");
+    b.receiveUserDestroyed({});
+    c.receiveUserDestroyed({});
+    assert.equal(room.status, "gameOver");
+    assert.deepEqual(room.wins, [0, 0, round, 0]);
+    await tick();
+    assert.equal(room.status, "idle");
+  }
+});
+
+test("disconnect awards the remaining player a win", async () => {
+  const { clients: [a, b], start, room } = fixture(2);
+  await start();
+  a.socket.onclose();
+  assert.equal(room.status, "gameOver");
+  assert.equal(b.packets.find((p) => p.type === "gameEnd").winnerSlot, 1);
+});
+
+test("deletion during game over reaches the client and cancels delayed idle", async () => {
+  const { clients: [a, b], start, room, tick, manager } = fixture(2);
+  await start();
+  a.receiveUserDestroyed({});
+  a.receiveLeaveRoom();
+  b.receiveLeaveRoom();
+  assert.equal(manager.rooms.size, 0);
+  await tick();
+  const packet = b.packets.at(-1);
+  assert.equal(packet.status, "delete");
+  const logic = new GameNetLogic({});
+  logic.clientRoomManager.rooms.push({ roomId: room.roomId, setStatus() {} });
+  logic.processPackets(JSON.stringify(packet));
+  assert.equal(logic.clientRoomManager.rooms.length, 0);
+});
+
+test("countdown rechecks membership and ignores a deleted room", async () => {
+  for (const empty of [true, false]) {
+    const { clients: [a, b], room, tick } = fixture(2);
+    a.receiveStartGame(room);
+    a.receiveStartGame(room);
+    b.receiveLeaveRoom();
+    if (empty) a.receiveLeaveRoom();
+    await tick();
+    assert.equal(a.packets.at(-1).status, empty ? "delete" : "idle");
+  }
+});
+
+test("team changes reach client and balanced games require equal teams", async () => {
+  const { clients: [a, b, c, d], room, start } = fixture(4, true, true);
+  await a.receiveStartGame(room);
+  assert.equal(room.status, "idle");
+  d.receiveChangeTeam({ teamId: Team.BLUETEAM });
+  const user = { userId: d.user.userId };
+  const game = {
+    gameNetLogic: {
+      userId: user.userId,
+      roomId: room.roomId,
+      clientRoomManager: { getRoomById: () => room },
+      clientUserManager: { users: new Map([[user.userId, user]]) },
+    },
+  };
+  Game.prototype.handleGamePacket.call(game, a.packets.at(-1));
+  assert.equal(game.teamId, Team.BLUETEAM);
+  await a.receiveStartGame(room);
+  assert.equal(room.status, "idle");
+  c.receiveChangeTeam({ teamId: Team.BLUETEAM });
+  await start();
+  a.receiveUserDestroyed({});
+  c.receiveUserDestroyed({});
+  d.receiveUserDestroyed({});
+  assert.deepEqual(room.wins, [1, 1, 0, 0]);
+  assert.equal(room.winnerSlot, Team.GOLDTEAM);
+});
+
+test("uneven teams can win with multiple survivors", async () => {
+  const { clients: [a, b, c], room, start } = fixture(3, true);
+  c.receiveChangeTeam({ teamId: Team.BLUETEAM });
+  await start();
+  b.receiveChangeTeam({ teamId: Team.BLUETEAM });
+  assert.equal(b.user.teamId, Team.GOLDTEAM);
+  c.receiveLeaveRoom();
+  assert.equal(room.status, "gameOver");
+  assert.deepEqual(a.packets.find((p) => p.type === "gameEnd").wins, [
+    1,
+    1,
+    0,
+    0,
+  ]);
+});
+
+test("team result synchronizes the client scoreboard and winner label", async () => {
+  const { clients: [a, b, c], room, start } = fixture(3, true);
+  c.receiveChangeTeam({ teamId: Team.BLUETEAM });
+  await start();
+  c.receiveUserDestroyed({});
+  const users = new Map(
+    [a, b, c].map((client) => [client.user.userId, { wins: 0 }]),
+  );
+  const game = {
+    gameNetLogic: {
+      roomId: room.roomId,
+      clientUserManager: { users },
+      clientRoomManager: { getRoomById: () => room },
+    },
+  };
+  const result = a.packets.find((p) => p.type === "gameEnd");
+  Game.prototype.handleGamePacket.call(game, result);
+  assert.equal(game.winningUserString, "Gold Team WON");
+  assert.deepEqual([...users.values()].map((user) => user.wins), [1, 1, 0]);
+});
