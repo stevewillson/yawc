@@ -131,7 +131,7 @@ export class PowerupSprite extends Sprite {
       powerupNumber = shiftedNumber;
     }
     // get the image
-    let img = document.getElementById("powerupImages");
+    let img = WHUtil.powerups;
     let imgWidth = 28;
     let imgHeight = 30;
 

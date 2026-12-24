@@ -90,7 +90,7 @@ export class BulletSprite extends Sprite {
           powerupNumber = shiftedNumber;
         }
 
-        let img = document.getElementById("smallPowerupImages");
+        let img = WHUtil.smallPowerups;
         let imgWidth = 21;
         let imgHeight = 17;
 

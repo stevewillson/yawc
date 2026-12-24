@@ -8,11 +8,12 @@ import { PowerupSprite } from "./sprites/PowerupSprite.js";
 import { UserSprite } from "./sprites/UserSprite.js";
 import { WallCrawlerSprite } from "./sprites/WallCrawlerSprite.js";
 
-/**
- * Game Class
- * @description implements a Game (Wormhole) that contains a board
- * world is the total renderable canvas, use this size for generating the stars
- */
+// Physics and cooldowns use 60 Hz ticks. Limit a single callback to 100 ms
+// of simulation so returning from a background tab cannot stall the browser.
+const TICKS_PER_SECOND = 60;
+const MAX_STEPS = 6;
+const WAIT_TICKS_PER_DRAW = 3;
+
 export class Game {
   constructor(gameNetLogic) {
     // set a debug mode for displaying shapeRects
@@ -340,13 +341,8 @@ export class Game {
 
     this.orbitDistance = [0, 150, 240, 280][room.boardSize] ?? 280;
 
-    // get the start time (in ms)
-    this.startTime = window.performance.now();
-    this.msPrev = window.performance.now();
-    this.fps = 60;
-    this.msPerFrame = 1000 / this.fps;
-    this.frames = 0;
-
+    this.resetClock();
+    this.waitTicks = 0;
     this.cycle = 0;
 
     // generate the stars
@@ -379,111 +375,79 @@ export class Game {
 
     new WallCrawlerSprite(0, 0, this, true).addSelf();
     new WallCrawlerSprite(0, 0, this, false).addSelf();
-
   }
 
-  /**
-   * Main Game loop
-   * checks what state the game is in (playing, waiting, gameOver)
-   * gets user input
-   * update the game
-   * - increment the cycle
-   * - do sprite behaviors
-   * - check collisions
-   * - check the sidebar
-   * render
-   * @param {number} timeStamp
-   * @returns
-   */
+  resetClock() {
+    this.lastTime = performance.now();
+    this.pendingTicks = 0;
+  }
+
   gameLoop(timeStamp) {
-    // check if the gameNetLogic's roomId is null
-    if (this.frame === null || this.gameNetLogic.roomId !== this.room.roomId) {
-      return;
-    }
-
-    // get the room and check if it should be removed
-    const room = this.gameNetLogic.clientRoomManager.getRoomById(
-      this.gameNetLogic.roomId,
-    );
-
-    if (room.shouldRemove) {
-      this.gameNetLogic.clientRoomManager.removeRoom(room.roomId);
-      this.gameNetLogic.roomId = null;
-      return;
-    }
-
-    this.msPassed = timeStamp - this.msPrev;
-
-    if (this.msPassed > this.msPerFrame) {
-      // return;
-
-      /**
-       * Game Loop state machine
-       * playing -> gameOver
-       * gameOver -> waiting
-       * waiting (should go to "playing"), when the "Start Game" button
-       * is pushed, the "startGame" packet is received,
-       * which sets the mode to "playing" in handleGamePacket
-       */
-      switch (this.mode) {
-        case "playing": {
-          // get user input
-          // TODO separate from update()
-
-          // behavior, collisions, checkSidebar
-          this.update();
-          this.render();
-          break;
-        }
-
-        /**
-         * Waiting for a new game to start
-         */
-        case "waiting": {
-          // checks if there is time left on any of the powerups in a
-          // user's area
-          // checkSidebar();
-          this.refreshOtherBar = true;
-          this.render();
-          break;
-        }
-
-        /** Game over, allow the sprites to keep moving
-         * display message that the game is over
-         */
-        case "gameOver": {
-          this.render();
-
-          // reset the game and enter the waiting state
-          if (this.gameOverCycle++ > 120) {
-            // if (this.gameOverCycle++ > 12000000 || this.winningUserString != null) {
-            // reset the game after 120 cycles
-            this.reset();
-          }
-          break;
-        }
-      }
-    }
-
-    this.excessTime = this.msPassed % this.msPerFrame;
-    this.msPrev = timeStamp - this.excessTime;
-
-    this.frames++;
-
+    if (this.frame === null || this.gameNetLogic.roomId !== this.room.roomId) return;
+    this.advanceFrame(timeStamp);
     this.frame = window.requestAnimationFrame(this.tick);
   }
 
-  // add users to the room when someone joins the room
-  // readJoin(paramDataInput) {
-  //   this.model.readJoin(paramDataInput);
-  // }
+  advanceFrame(timeStamp) {
+    // A callback timestamp can predate an input event that reset the clock.
+    if (timeStamp <= this.lastTime) return;
+    const elapsed = timeStamp - this.lastTime;
+    this.lastTime = timeStamp;
+    this.pendingTicks += Math.min(MAX_STEPS, elapsed * TICKS_PER_SECOND / 1000);
 
-  /**
-   * Does the behavior for all sprites in the sprite arrays
-   * Writes user messages
-   * Checks how long the game has gone on
-   * @returns
-   */
+    // Keep fractional ticks across callbacks. The tolerance absorbs rounding
+    // at exact frame boundaries (for example 1000 / 60 milliseconds).
+    const steps = Math.floor(this.pendingTicks + 1e-9);
+    if (!steps) return;
+    this.pendingTicks -= steps;
+
+    if (this.mode === "waiting") {
+      // Preview animation uses simulation time, even at 20 draws per second.
+      this.waitTicks += steps;
+      this.currentFighterShade = (this.currentFighterShade + steps) % 40;
+      const zoom = UserSprite.fighterData[this.userShipType].zoomScale;
+      this.zoomInIntro = Math.min(zoom, this.zoomInIntro + steps * zoom / 50);
+      if (this.waitTicks < WAIT_TICKS_PER_DRAW) return;
+      this.waitTicks %= WAIT_TICKS_PER_DRAW;
+      this.refreshOtherBar = true;
+    } else if (this.mode === "gameOver") {
+      this.gameOverCycle += steps;
+      if (this.gameOverCycle >= 2 * TICKS_PER_SECOND) this.reset();
+    } else if (this.mode === "playing") {
+      // Slow displays may need several updates, but only the final state
+      // needs to be painted. Visibility affects enemy firing on the next tick.
+      for (let i = 0; i < steps; i++) {
+        this.advanceIndicators();
+        this.update();
+        if (i + 1 < steps) {
+          const viewport = this.user.userSprite.getViewportRect();
+          this.allSprites.forEach(sprite => {
+            sprite.inView = sprite.inViewingRect(viewport);
+          });
+        }
+      }
+    }
+    this.render();
+  }
+
+  advanceIndicators() {
+    if (this.incomingCycle > 0) {
+      this.incomingCycle--;
+      this.currentShade++;
+      if (this.incomingNukeCycle > 0) this.incomingNukeCycle--;
+    }
+    if (this.incomingIconCycle > 0) {
+      this.incomingIconCycle--;
+    } else if (this.incomingIconIndex > 0) {
+      this.incomingIconIndex--;
+      this.incomingIconCycle = 50;
+      for (let k = 0; k < this.incomingIconIndex; k++) {
+        this.incomingTypeStack[k] = this.incomingTypeStack[k + 1];
+        this.incomingWhoStack[k] = this.incomingWhoStack[k + 1];
+      }
+    }
+  }
+
   doBehavior() {
     // loop through all the sprites and remove or do the behavior
     this.allSprites.forEach((sprite) => {
@@ -503,7 +467,7 @@ export class Game {
     }
 
     // sets the probability that an enemy will generate
-    const gameTimeSeconds = (window.performance.now() - this.startTime) / 1000;
+    const gameTimeSeconds = this.cycle / TICKS_PER_SECOND;
     let genEnemyProb = 500;
     if (gameTimeSeconds > 240) {
       genEnemyProb = 400;
@@ -644,15 +608,13 @@ export class Game {
       }
 
       if (this.incomingCycle > 0) {
-        this.incomingCycle--;
         context.font = "40px helvetica";
 
         context.textAlign = "center";
         context.strokeStyle =
-          this.colors.colors[this.incomingSlot]?.[this.currentShade++ % 20] ?? "white";
+          this.colors.colors[this.incomingSlot]?.[this.currentShade % 20] ?? "white";
         context.strokeText("I N C O M I N G", this.board.width / 2, 200);
         if (this.incomingNukeCycle > 0) {
-          this.incomingNukeCycle--;
           context.strokeText("N U K E", this.board.width / 2, 240);
         }
       }
@@ -681,19 +643,8 @@ export class Game {
 
       context.translate(viewportRect.x, viewportRect.y);
 
-      if (this.incomingIconCycle > 0) {
-        this.incomingIconCycle--;
-      } else if (this.incomingIconIndex > 0) {
-        this.incomingIconIndex--;
-        this.incomingIconCycle = 50;
-        for (let k = 0; k < this.incomingIconIndex; k++) {
-          this.incomingTypeStack[k] = this.incomingTypeStack[k + 1];
-          this.incomingWhoStack[k] = this.incomingWhoStack[k + 1];
-        }
-      }
-
       // draw the incoming icons
-      const img = document.getElementById("smallPowerupImages");
+      const img = WHUtil.smallPowerups;
       const imgWidth = 21;
       const imgHeight = 17;
       for (let i = 0; i < this.incomingIconIndex; i++) {
@@ -1013,7 +964,7 @@ export class Game {
     context.strokeStyle = this.colors.colors[user.slot][2];
     if (this.userShipType == fighterNumber) {
       context.fillStyle =
-        this.colors.colors[user.slot][(this.currentFighterShade++ / 2) % 20];
+        this.colors.colors[user.slot][Math.floor(this.currentFighterShade / 2)];
       context.fillRect(-25, -24, 50, 50);
       context.fillStyle = "gray";
       context.fillRect(-20, -20, 40, 40);
@@ -1022,9 +973,7 @@ export class Game {
       context.strokeRect(-24, -24, 48, 48);
     }
     context.translate(0, UserSprite.fighterData[fighterNumber][0]);
-    const fighterPolygon = WHUtil.createPolygon(
-      UserSprite.shipShapes[fighterNumber],
-    );
+    const fighterPolygon = UserSprite.previewPolygons[fighterNumber];
     WHUtil.drawScaledPoly(
       context,
       fighterPolygon,
@@ -1064,6 +1013,7 @@ export class Game {
           let xSelection = Math.floor((xOffset * 8) / this.intro.width);
           this.userShipType = xSelection;
           this.zoomInIntro = 0;
+          this.waitTicks = WAIT_TICKS_PER_DRAW;
 
           // TODO send over the network that the ship has changed
           const user = this.gameNetLogic.clientUserManager.users.get(
@@ -1094,7 +1044,7 @@ export class Game {
    */
   drawPowerups(context) {
     // get the image
-    let img = document.getElementById("smallPowerupImages");
+    let img = WHUtil.smallPowerups;
     let imgWidth = 21;
     let imgHeight = 17;
 
@@ -1210,34 +1160,11 @@ export class Game {
       this.gameNetLogic.userId,
     );
 
-    let zoomInIntro = UserSprite.fighterData[user.shipType].zoomScale;
     context.strokeStyle = user.color;
     context.fillStyle = user.color;
-
-    if (this.zoomInIntro < zoomInIntro) {
-      this.zoomInIntro += zoomInIntro / 50;
-      zoomInIntro = this.zoomInIntro;
-      context.strokeStyle = this.colors.colors[user.slot][
-        ((zoomInIntro - this.zoomInIntro) / zoomInIntro) * 19
-      ];
-      context.fillStyle = this.colors.colors[user.slot][
-        ((zoomInIntro - this.zoomInIntro) / zoomInIntro) * 19
-      ];
-    }
-
     context.translate(this.introX + 75, this.introY + 180);
-    const polygon = WHUtil.createPolygon(UserSprite.shipShapes[user.shipType]);
-    WHUtil.drawScaledPoly(context, polygon, zoomInIntro);
-
-    // TODO - draw the rotating polygon
-    // WHUtil.drawScaledPoly(
-    //   context,
-    //   UserSprite.g_polyShip[this.userShipType][
-    //     ((this.currentFighterShade * 10) / PlayerSprite.DROTATE) %
-    //       PlayerSprite.NROTATIONS
-    //   ],
-    //   zoomInIntro
-    // );
+    const polygon = UserSprite.previewPolygons[this.userShipType];
+    WHUtil.drawScaledPoly(context, polygon, this.zoomInIntro);
 
     context.translate(-(this.introX + 75), -(this.introY + 180));
     context.fillStyle = "white";
@@ -1353,6 +1280,8 @@ export class Game {
           user.portalSprite?.addSelf();
         }
 
+        // Waiting for opponents must not advance difficulty or spawn timers.
+        this.resetClock();
         this.mode = "playing";
         this.refreshAll = true;
         this.refreshUserBar = true;
@@ -1634,6 +1563,6 @@ export class Game {
   }
 
   getTimeElapsed() {
-    return window.performance.now() - this.startTime;
+    return this.cycle * 1000 / TICKS_PER_SECOND;
   }
 }

@@ -187,7 +187,7 @@ export class ClientUser {
     // CFSkin.getSkin().drawIcons(graphics, this.icons, 97, 2, 15, 3);
     context.fillText(`wins: ${this.wins}`, 85, 24);
     context.fillText(`rank: ${this.rank != null ? this.rank : "n/a"}`, 30, 24);
-    const img = document.getElementById("smallPowerupImages");
+    const img = WHUtil.smallPowerups;
     const imgWidth = 21;
     const imgHeight = 17;
 
@@ -233,7 +233,7 @@ export class ClientUser {
     const room = this.gameNetLogic.clientRoomManager.getRoomById(this.roomId);
 
     // make a new polygon for the fighterData
-    const polygon = WHUtil.createPolygon(UserSprite.shipShapes[this.shipType]);
+    const polygon = UserSprite.previewPolygons[this.shipType];
     WHUtil.drawScaledPoly(context, polygon, n6);
     context.translate(-n4, -n5);
     if (this.teamId != 0 && room.isTeamRoom) {

@@ -184,6 +184,10 @@ export class UserSprite extends Sprite {
     ],
   ];
 
+  // Preview drawing only reads these points. Each flying ship still owns
+  // a separate RotationalPolygon because steering mutates its coordinates.
+  static previewPolygons = UserSprite.shipShapes.map(points => WHUtil.createPolygon(points));
+
   static fighterData = [
     {
       // tank
@@ -499,10 +503,7 @@ export class UserSprite extends Sprite {
 
   drawPermanentPowerups(context) {
     context.translate(110, 25);
-    // TODO - simplify getting the polygon from a rotational polygon
-    const polygon = WHUtil.createPolygon(
-      UserSprite.shipShapes[this.shipSelect],
-    );
+    const polygon = UserSprite.previewPolygons[this.shipSelect];
 
     context.lineWidth = 1;
 
