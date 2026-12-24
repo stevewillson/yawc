@@ -39,6 +39,9 @@ export class Rectangle {
     let rx2 = rect2.x + rect2.width;
     let by2 = rect2.y + rect2.height;
 
+    // Most sprite pairs are far apart. Skip the corner tests for those pairs.
+    if (rx1 < lx2 || rx2 < lx1 || by1 < uy2 || by2 < uy1) return false;
+
     // upper left corner of the rect2 is within rect1
     if (lx1 <= lx2 && lx2 <= rx1) {
       if (uy1 <= uy2 && uy2 <= by1) {

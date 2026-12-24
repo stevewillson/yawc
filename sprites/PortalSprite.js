@@ -45,15 +45,37 @@ export class PortalSprite extends Sprite {
     this.shouldGenEnemy = false;
   }
 
+  // The rings repeat every 20 ticks. Cache only phases actually seen,
+  // and let the cache go when this portal leaves the game.
+  ringFrames = [];
+
+  ringFrame() {
+    const shades = this.game.colors.colors[this.slot];
+    const phase = this.spriteCycle % shades.length;
+    if (this.ringFrames[phase]) return this.ringFrames[phase];
+
+    // The outer ellipse has radii 118 and 59. Leave a margin for its stroke.
+    const frame = document.createElement("canvas");
+    frame.width = 240;
+    frame.height = 122;
+    const ctx = frame.getContext("2d");
+    for (let i = 30; i < 60; i++) {
+      ctx.strokeStyle = shades[(phase + i) % shades.length];
+      ctx.beginPath();
+      ctx.ellipse(120, 61, i * 2, i, 0, 0, 2 * Math.PI);
+      ctx.stroke();
+    }
+    // The original label pass also outlined the outer ring in the team color.
+    ctx.strokeStyle = this.color;
+    ctx.stroke();
+    this.ringFrames[phase] = frame;
+    return frame;
+  }
+
   drawSelf(context) {
     context.lineWidth = 1;
-    for (let i = 30; i < 60; i++) {
-      context.strokeStyle =
-        this.game.colors.colors[this.slot][(this.spriteCycle + i) % 20];
-      context.beginPath();
-      context.ellipse(this.x, this.y, i * 2, i, 0, 0, 2 * Math.PI);
-      context.stroke();
-    }
+    context.drawImage(this.ringFrame(), this.x - 120, this.y - 61);
+    context.beginPath();
 
     // set the font to the WormholeModel's large font
     context.strokeStyle = this.color;
@@ -61,7 +83,6 @@ export class PortalSprite extends Sprite {
     context.font = "20pt helvetica";
     context.textAlign = "center";
     context.fillText(`${this.user.username}'s WORMHOLE`, this.x, this.y + 80);
-    context.stroke();
 
     this.game.drawEnemyTeamShape(context, this.x - 70, this.y + 70);
 

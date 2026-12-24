@@ -1,6 +1,5 @@
 import { Rectangle } from "../Rectangle.js";
 import { WHUtil } from "../WHUtil.js";
-import { Polygon } from "../Polygon.js";
 
 export class Sprite {
   constructor(x, y, game) {
@@ -261,37 +260,27 @@ export class Sprite {
    * @returns
    */
   isRectPolyCollision(sprite, sprite2) {
-    let shapeRect = sprite.shapeRect;
-    let polygon = sprite2.getPolygon();
-    if (shapeRect == null || polygon == null) {
-      return false;
-    }
-    let isCollision = false;
-    if (sprite2.getShapeRect().intersects(shapeRect)) {
-      let newPolygon = new Polygon();
-      for (let i = 0; i < polygon.npoints && !isCollision; i++) {
-        newPolygon.addPoint(
-          polygon.xpoints[i] + sprite2.x,
-          polygon.ypoints[i] + sprite2.y,
-        );
-        if (
-          shapeRect.contains(
-            polygon.xpoints[i] + sprite2.x,
-            polygon.ypoints[i] + sprite2.y,
-          )
-        ) {
-          return true;
-        }
+    const rect = sprite.shapeRect;
+    if (!rect || !sprite2.getShapeRect()?.intersects(rect)) return false;
+    const polygon = sprite2.getPolygon();
+    if (!polygon) return false;
+
+    // Test vertices directly, then reuse the local extrema for the
+    // bounds check previously performed by a temporary translated Polygon.
+    for (let i = 0; i < polygon.npoints; i++) {
+      if (rect.contains(polygon.xpoints[i] + sprite2.x, polygon.ypoints[i] + sprite2.y)) {
+        return true;
       }
-      isCollision = newPolygon.contains(shapeRect.x, shapeRect.y) ||
-        newPolygon.contains(shapeRect.x + shapeRect.width, shapeRect.y) ||
-        newPolygon.contains(shapeRect.x, shapeRect.y + shapeRect.height) ||
-        newPolygon.contains(
-          shapeRect.x + shapeRect.width,
-          shapeRect.y + shapeRect.height,
-        );
     }
-    return isCollision;
+    const left = polygon.minX + sprite2.x;
+    const right = polygon.maxX + sprite2.x;
+    const top = polygon.minY + sprite2.y;
+    const bottom = polygon.maxY + sprite2.y;
+    // A rectangle corner lies inside when one endpoint on each axis fits.
+    const x2 = rect.x + rect.width;
+    const y2 = rect.y + rect.height;
+    return ((left <= rect.x && rect.x <= right) || (left <= x2 && x2 <= right)) &&
+      ((top <= rect.y && rect.y <= bottom) || (top <= y2 && y2 <= bottom));
   }
 
   /**
@@ -469,29 +458,12 @@ export class Sprite {
     if (shapePoly == null || thisPolygon == null) {
       return false;
     }
-    let n = this.x - sprite.x;
-    let n2 = this.y - sprite.y;
-    for (let i = 0; i < thisPolygon.npoints; i++) {
-      if (
-        shapePoly.contains(
-          thisPolygon.xpoints[i] - n,
-          thisPolygon.ypoints[i] - n2,
-        )
-      ) {
-        return true;
-      }
-    }
-    for (let j = 0; j < shapePoly.npoints; j++) {
-      if (
-        thisPolygon.contains(
-          shapePoly.xpoints[j] + n,
-          shapePoly.ypoints[j] + n2,
-        )
-      ) {
-        return true;
-      }
-    }
-    return false;
+    // Use the same offsets as the vertex tests in each direction.
+    // Calling getShapeRect here can mutate the polygon's own bounds.
+    const dx = this.x - sprite.x;
+    const dy = this.y - sprite.y;
+    return thisPolygon.hasVertexInside(shapePoly, -dx, -dy) ||
+      shapePoly.hasVertexInside(thisPolygon, dx, dy);
   }
 
   getShapeRect() {
