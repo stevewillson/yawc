@@ -1,3 +1,4 @@
+import { SHIP_COUNT } from "./ShipType.js";
 import { ClientRoomManager } from "./ClientRoomManager.js";
 import { ClientUser } from "./ClientUser.js";
 import { Rectangle } from "./Rectangle.js";
@@ -1010,7 +1011,7 @@ export class Game {
           // get the box that it is over
           // subtract the introX from the eventx
           let xOffset = event.x - this.canvas.offsetLeft - this.intro_shipX;
-          let xSelection = Math.floor((xOffset * 8) / this.intro.width);
+          let xSelection = Math.floor((xOffset * SHIP_COUNT) / this.intro.width);
           this.userShipType = xSelection;
           this.zoomInIntro = 0;
           this.waitTicks = WAIT_TICKS_PER_DRAW;
@@ -1111,7 +1112,7 @@ export class Game {
     context.strokeRect(this.intro_shipX, this.intro_shipY, 400, 50);
 
     // draw ships
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < SHIP_COUNT; i++) {
       context.strokeStyle = this.color;
       context.fillStyle = this.color;
       this.drawFighter(
@@ -1124,7 +1125,7 @@ export class Game {
     }
 
     // ship descriptions
-    let n2 = this.intro_shipX + (this.userShipType % 8) * 50 + 25;
+    let n2 = this.intro_shipX + (this.userShipType % SHIP_COUNT) * 50 + 25;
     let n3 = this.intro_shipY + 25;
     let n4 = this.intro_shipY + 50 + 10;
     let n5 = this.intro_shipX + 200;
@@ -1213,7 +1214,7 @@ export class Game {
       toUserId,
       upgradeLevel,
     };
-    this.gameNetLogic.network.socket.send(JSON.stringify(packet));
+    this.gameNetLogic.network?.sendPacket(packet);
     // monitorexit(super.m_logic.getNetwork())
   }
 
@@ -1224,7 +1225,7 @@ export class Game {
       type: "userDestroyed",
       killedBy,
     };
-    this.gameNetLogic.network.socket.send(JSON.stringify(packet));
+    this.gameNetLogic.network?.sendPacket(packet);
   }
 
   // monitorexit(super.logic.getNetwork())
@@ -1446,7 +1447,7 @@ export class Game {
       this.gameNetLogic.userId,
     );
     const packet = user.getUserState();
-    this.gameNetLogic.network.socket.send(JSON.stringify(packet));
+    this.gameNetLogic.network?.sendPacket(packet);
   }
 
   // combination of writeEvent and updateEvent
@@ -1456,7 +1457,7 @@ export class Game {
       type: "userEvent",
       eventString: `${this.gameNetLogic.username} ${eventString}`,
     };
-    this.gameNetLogic.network.socket.send(JSON.stringify(packet));
+    this.gameNetLogic.network?.sendPacket(packet);
   }
 
   drawTeamButton(context, s, color, color2, n, n2, n3, n4) {

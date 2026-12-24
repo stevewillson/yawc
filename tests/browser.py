@@ -46,12 +46,6 @@ def exercise(browser, url, port):
         page = browser.new_page()
         page.set_default_timeout(10000)
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.route("**/GameSettings.js", lambda route: route.fulfill(
-            content_type="application/javascript",
-            body=f'''export class GameSettings {{
-              static host="127.0.0.1"; static port={port};
-              static socketType="ws"; static endpoint="client";
-            }}'''))
         page.goto(url)
         # Observe real callbacks and count invocations sharing a frame timestamp.
         page.evaluate("""async () => {
@@ -76,6 +70,8 @@ def exercise(browser, url, port):
             return loop.call(this, t);
           };
         }""")
+        page.locator("summary").click()
+        page.fill("#serverAddress", f"ws://127.0.0.1:{port}/client/")
         page.fill("#username", name)
         page.click("#submit")
         page.wait_for_selector("#lobbyPanelDiv")

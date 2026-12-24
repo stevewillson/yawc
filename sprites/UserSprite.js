@@ -1,3 +1,4 @@
+import { isShipType } from "../ShipType.js";
 import { Rectangle } from "../Rectangle.js";
 import { RotationalPolygon } from "../RotationalPolygon.js";
 import { WHUtil } from "../WHUtil.js";
@@ -429,6 +430,7 @@ export class UserSprite extends Sprite {
   constructor(x, y, shipSelect, game) {
     super(x, y, game);
     this.init("user", x, y, true);
+    if (!isShipType(shipSelect)) shipSelect = 0;
 
     // sprite type - 1 - badGuy
     // sprite type - 2 - goodGuy
@@ -440,7 +442,7 @@ export class UserSprite extends Sprite {
     this.damage = 1000000;
 
     this.rPoly = new RotationalPolygon(UserSprite.shipShapes[shipSelect]);
-    // rotate the ship so that it is facing north
+    // Initialize the hull even when the heading is zero.
     this.rotate(0);
     this.shapeRect = this.getShapeRect();
 
@@ -697,17 +699,11 @@ export class UserSprite extends Sprite {
     // }
     // }
 
-    // rotate the model 90 degrees?
-    this.rPoly.rotate(90);
-
     // draw the user polygon
     this.rPoly.polygon.drawPolygon(
       context,
       this.game.colors.colors[this.user.slot][0],
     );
-
-    // undo the rotation
-    this.rPoly.rotate(-90);
 
     // paramGraphics.drawPolygon(this.drawPoly.xpoints, this.drawPoly.ypoints,
     //                           this.drawPoly.npoints);
@@ -795,7 +791,9 @@ export class UserSprite extends Sprite {
 
   rotate(degrees) {
     super.rotate(degrees);
-    this.rPoly.rotate(degrees);
+    // Ship artwork points up, while the physics heading starts at +X.
+    // Apply the offset once per turn so drawing and collision use one hull.
+    this.rPoly.setAngle(this.radAngle + Math.PI / 2);
   }
 
   drawOneThrust(angle, offset) {

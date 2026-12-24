@@ -1,28 +1,51 @@
 import { GameSettings } from "./GameSettings.js";
 
 export class Network {
-  static = 0;
   socket;
-  staticbConnected;
   gameNetLogic;
 
   constructor(gameNetLogic) {
     this.gameNetLogic = gameNetLogic;
   }
 
-  login(gameId, majorVersion, minorVersion, username) {
-    // start a new websocket
-    this.socket = new WebSocket(
-      `${GameSettings.socketType}://${GameSettings.host}:${GameSettings.port}/${GameSettings.endpoint}/`
-    );
-
-    this.socket.onclose = () => this.gameNetLogic.logout("Connection closed. Please try again.");
-    this.socket.onopen = () => {
-      this.socket.send(JSON.stringify({
+  login(gameId, majorVersion, minorVersion, username, address) {
+    let socket;
+    try {
+      socket = new WebSocket(GameSettings.socketUrl(window.location, address));
+    } catch {
+      this.gameNetLogic.logout("Check the server address. Use wss:// on HTTPS pages.");
+      return;
+    }
+    this.socket = socket;
+    socket.onclose = socket.onerror = () => this.connectionLost(socket);
+    socket.onopen = () => {
+      if (this.socket !== socket) return;
+      this.sendPacket({
         type: "login", username, gameId, majorVersion, minorVersion, clientVersion: 1.2,
-      }));
+      });
     };
-    this.socket.onmessage = (e) => this.processPackets(e.data);
+    socket.onmessage = (e) => this.processPackets(e.data);
+  }
+
+  connectionLost(socket) {
+    // An error may be followed by close after the player has reconnected.
+    if (this.socket !== socket) return;
+    this.disconnect();
+    this.gameNetLogic.logout("Connection closed. Please try again.");
+  }
+
+  sendPacket(packet) {
+    const socket = this.socket;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+    const data = JSON.stringify(packet);
+    try {
+      socket.send(data);
+      return true;
+    } catch {
+      // Avoid tearing down the game halfway through a simulation update.
+      queueMicrotask(() => this.connectionLost(socket));
+      return false;
+    }
   }
 
   processPackets(packet) {
@@ -39,14 +62,14 @@ export class Network {
       roomId,
       password: roomPassword,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   sendNoop() {
     const packet = {
       type: "noop",
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   createRoom(
@@ -72,7 +95,7 @@ export class Network {
       boardSize,
       isBalancedRoom,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   createRoomDefault(password, isRanked) {
@@ -81,9 +104,10 @@ export class Network {
 
   disconnect() {
     if (!this.socket) return;
-    this.socket.onopen = this.socket.onmessage = this.socket.onclose = null;
-    this.socket.close();
+    const socket = this.socket;
     this.socket = null;
+    socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
+    if (socket.readyState < WebSocket.CLOSING) socket.close();
   }
 
   sendLobbyMessage(fromUserId, message) {
@@ -91,7 +115,7 @@ export class Network {
       type: "lobbyMessage",
       message,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   sendRoomMessage(fromUserId, message) {
@@ -99,7 +123,7 @@ export class Network {
       type: "roomMessage",
       message,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   sendPrivateMessage(message, toUserId) {
@@ -108,7 +132,7 @@ export class Network {
       message,
       toUserId,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   changeTeams(teamId) {
@@ -116,7 +140,7 @@ export class Network {
       type: "changeTeam",
       teamId,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   startGame(roomId) {
@@ -124,7 +148,7 @@ export class Network {
       type: "startGame",
       roomId,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   listUsers() {
@@ -133,7 +157,7 @@ export class Network {
     const packet = {
       type: "listUsers",
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   listRooms() {
@@ -142,7 +166,7 @@ export class Network {
     const packet = {
       type: "listRooms",
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   leaveRoom() {
@@ -150,6 +174,6 @@ export class Network {
     const packet = {
       type: "leaveRoom",
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 }

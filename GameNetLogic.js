@@ -34,10 +34,10 @@ export class GameNetLogic {
   }
 
   // login
-  login(username) {
+  login(username, address) {
     if (this.network) return;
     this.network = new Network(this);
-    this.network.login(1, 0, 1, username);
+    this.network.login(1, 0, 1, username, address);
   }
 
   logout(message = "") {
