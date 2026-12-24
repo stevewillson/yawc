@@ -181,7 +181,7 @@ export class PowerupSprite extends Sprite {
         break;
       }
       case 2: {
-        userSprite.enableRetros();
+        if (userSprite.specialType !== 2) userSprite.retros = true;
         break;
       }
       case 3: {

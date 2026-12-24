@@ -96,16 +96,41 @@ def exercise(browser, url, port):
     b.wait_for_selector("#GameCanvas")
     # Exercise every ship in a real match. A failed update can stop just
     # one client's animation loop while the other player keeps advancing.
+    b.set_viewport_size({"width": 720, "height": 640})
     for score in range(1, 5):
         for page, ship in [(a, score - 1), (b, score + 3)]:
-            page.evaluate("""ship => game.canvas.dispatchEvent(new MouseEvent('mousedown', {
-              clientX: game.canvas.offsetLeft + game.intro_shipX + game.intro.width * (ship + 0.5) / 8,
-              clientY: game.canvas.offsetTop + game.intro_shipY + 10
-            }))""", ship)
+            page.evaluate("""ship => {
+              const box = game.canvas.getBoundingClientRect();
+              game.canvas.dispatchEvent(new MouseEvent('mousedown', {
+                clientX: box.left + (game.intro_shipX + 50 * (ship + 0.5)) * box.width / game.canvas.width,
+                clientY: box.top + (game.intro_shipY + 10) * box.height / game.canvas.height
+              }));
+            }""", ship)
             assert page.evaluate("game.user.userSprite.shipSelect") == ship
         start(a, b)
         for page in [a, b]:
             page.wait_for_function("game.cycle >= 12")
+        assert a.evaluate("game.world") == b.evaluate("game.world")
+        # D is a tap for the first three specials and a held field on Flagship.
+        b.keyboard.down("d")
+        activation = [
+            "ship.health < ship.MAX_HEALTH", "ship.form === 2",
+            "ship.heatSeekerRounds === 2", "ship.isFiringAttractor",
+        ][score - 1]
+        b.wait_for_function("() => { const ship = game.user.userSprite; return " + activation + "; }")
+        b.keyboard.up("d")
+        if score == 1:
+            a.keyboard.press("F3")
+            assert a.evaluate("game.showStats")
+            a.keyboard.down("ArrowUp")
+            a.wait_for_function("game.user.userSprite.thrustCount > 0")
+            a.evaluate("window.dispatchEvent(new Event('blur'))")
+            a.wait_for_function("!game.input.up && game.user.userSprite.thrustCount === 0")
+            a.keyboard.up("ArrowUp")
+            before = b.evaluate("[game.cycle, game.canvas.clientWidth]")
+            b.set_viewport_size({"width": 900, "height": 700})
+            b.wait_for_function("game.cycle > " + str(before[0]))
+            assert b.evaluate("game.canvas.clientWidth") != before[1]
         # Verify the opponent actually receives fresh state in each round.
         b.evaluate("game.user.userSprite.health = game.user.userSprite.MAX_HEALTH / 2; game.sendState()")
         a.wait_for_function("""game.gameNetLogic.clientUserManager.users
@@ -129,8 +154,8 @@ def exercise(browser, url, port):
     start(a, b, c)
     c.evaluate("game.usePowerup(18, 2, game.room.userIds[0])")
     a.wait_for_function("game.incomingCycle > 0")
-    assert a.evaluate("""Array.from(game.gameNetLogic.clientUserManager.users
-        .get(game.room.userIds[2]).portalSprite.powerupMap.values())[0].upgrade""") == 2
+    assert a.evaluate("""game.gameNetLogic.clientUserManager.users
+        .get(game.room.userIds[2]).portalSprite.pendingAttacks[0].upgrade""") == 2
     leave(c)
     a.wait_for_function("game.room.userIds[2] === null")
     assert a.evaluate("game.incomingCycle > 0")
@@ -178,7 +203,8 @@ def exercise(browser, url, port):
 
 if __name__ == "__main__":
     with local_servers() as endpoints, sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        executable = None if os.environ.get("PLAYWRIGHT_BUNDLED") else shutil.which("chromium")
+        browser = pw.chromium.launch(executable_path=executable)
         try:
             exercise(browser, *endpoints)
             print("Browser regressions passed")

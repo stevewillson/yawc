@@ -105,3 +105,13 @@ html,
 .roomOptions::backdrop { background: #0009; }
 #roomChatPanel { width: 140px; }
 #roomChatPanel input { box-sizing: border-box; width: 100%; }
+
+/* Window changes resize the presentation without restarting the game. */
+.roomDiv { grid-template-columns: 150px minmax(0, 1fr) 144px; }
+.playfield { min-width: 0; align-content: start; }
+#GameCanvas { width: min(100%, calc((100vh - 49px) * 1.5)); height: auto; }
+#UserStatusCanvas { max-width: 100%; }
+@media (max-width: 760px) {
+    .roomDiv { grid-template-columns: 1fr 1fr; }
+    .playfield { grid-column: 1 / -1; grid-row: 1; }
+}

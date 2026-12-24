@@ -43,7 +43,7 @@ export class ShrapnelSprite extends Sprite {
 
   behave() {
     super.behave();
-    if (this.spriteCycle++ > 200) {
+    if (this.spriteCycle > 200) {
       this.shouldRemoveSelf = true;
       return;
     }

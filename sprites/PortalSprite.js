@@ -18,6 +18,8 @@ import { UFOSprite } from "./UFOSprite.js";
 import { WallCrawlerSprite } from "./WallCrawlerSprite.js";
 
 export class PortalSprite extends Sprite {
+  static ATTACK_DELAY = 30;
+
   constructor(degrees, game, user) {
     super(0, 0, game);
     this.init("wh", this.x, this.y, true);
@@ -28,13 +30,12 @@ export class PortalSprite extends Sprite {
     this.damage = 0;
 
     this.outgoingPowerups = [];
-    this.powerupMap = new Map();
+    this.pendingAttacks = [];
 
     this.currentDegrees = degrees;
     this.currentArcs = this.currentDegrees * 0.017453292519943295;
     this.warpingIn = true;
     this.warpDist = 0;
-    this.warpDx = this.game.orbitDistance / 30;
     this.setOrbit();
 
     this.indestructible = true;
@@ -142,57 +143,61 @@ export class PortalSprite extends Sprite {
       this.shouldGenEnemy = false;
     }
 
-    // check the powerups in the map
-    this.powerupMap.forEach((value, key, map) => {
-      if (key < this.spriteCycle) {
-        switch (value.powerupType) {
-          default: {
-            break;
-          }
-          case 7:
-          case 9:
-          case 10:
-          case 11:
-          case 12:
-          case 13:
-          case 15:
-          case 16:
-          case 17:
-          case 18:
-          case 19: {
-            this.genEnemy(
-              this.x,
-              this.y,
-              this.game,
-              this,
-              value.powerupType,
-              value.fromUserId,
-              value.upgrade,
-            );
-            break;
-          }
-          case 6: {
-            this.genHeatSeekerMissiles(
-              this.x,
-              this.y,
-              this.game,
-              value.fromUserId,
-            );
-            break;
-          }
-          case 8: {
-            this.genMines(this.x, this.y, this.game, value.fromUserId);
-            break;
-          }
-          case 14: {
-            this.genNuke(this.x, this.y, this.game, value.fromUserId);
-            break;
-          }
+    // Network messages can arrive in batches. Each attack gets a queue
+    // entry even when several share the same deadline.
+    while (this.pendingAttacks.length && this.pendingAttacks[0].due <= this.spriteCycle) {
+      const value = this.pendingAttacks.shift();
+      switch (value.powerupType) {
+        default: {
+          break;
         }
-        // remove the entry from the map
-        map.delete(key);
+        case 7:
+        case 9:
+        case 10:
+        case 11:
+        case 12:
+        case 13:
+        case 15:
+        case 16:
+        case 17:
+        case 18:
+        case 19: {
+          this.genEnemy(
+            this.x,
+            this.y,
+            this.game,
+            this,
+            value.powerupType,
+            value.fromUserId,
+            value.upgrade,
+          );
+          break;
+        }
+        case 6: {
+          this.genHeatSeekerMissiles(
+            this.x,
+            this.y,
+            this.game,
+            value.fromUserId,
+          );
+          break;
+        }
+        case 8: {
+          this.genMines(this.x, this.y, this.game, value.fromUserId);
+          break;
+        }
+        case 14: {
+          this.genNuke(this.x, this.y, this.game, value.fromUserId);
+          break;
+        }
       }
-    });
+    }
+  }
+
+  setLocation(x, y) {
+    super.setLocation(x, y);
+    // Warp and orbit move after Sprite.move has updated the previous bounds.
+    this.shapeRect.setLocation(x - this.shapeRect.width / 2, y - this.shapeRect.height / 2);
   }
 
   setOrbit() {
@@ -328,7 +333,8 @@ export class PortalSprite extends Sprite {
   }
 
   genBadPowerupEffect(powerupType, fromUserId, b2) {
-    this.powerupMap.set(this.spriteCycle + 30, {
+    this.pendingAttacks.push({
+      due: this.spriteCycle + PortalSprite.ATTACK_DELAY,
       upgrade: b2,
       powerupType,
       fromUserId,
@@ -345,10 +351,6 @@ export class PortalSprite extends Sprite {
       heatSeekerMissile.rotate(WHUtil.randInt(360));
       heatSeekerMissile.doMaxThrust(heatSeekerMissile.maxThrust);
       heatSeekerMissile.addSelf();
-      // contains slot numbers or userIds
-      // TODO need to clean this up
-      // may need to create a 'computer' userId
-      // for the computer player
       heatSeekerMissile.setUser(userId);
     }
   }
@@ -374,8 +376,8 @@ export class PortalSprite extends Sprite {
     const nukeSprite = new NukeSprite(x, y, game);
     nukeSprite.setUser(userId);
     nukeSprite.setVelocity(
-      (x - this.game.board.width / 2) / 125,
-      (y - this.game.board.height / 2) / 125,
+      (x - this.game.world.width / 2) / 125,
+      (y - this.game.world.height / 2) / 125,
     );
     nukeSprite.addSelf();
   }

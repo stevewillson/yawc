@@ -15,10 +15,23 @@ const TICKS_PER_SECOND = 60;
 const MAX_STEPS = 6;
 const WAIT_TICKS_PER_DRAW = 3;
 
+// All clients simulate the same area. CSS scales the viewport independently.
+const VIEW = { width: 960, height: 640 };
+const ARENAS = [
+  null,
+  { width: 1280, height: 960, orbit: 150 },
+  { width: 1600, height: 1120, orbit: 240 },
+  { width: 1920, height: 1280, orbit: 280 },
+];
+const SHIP_CELL = 50;
+const CONTROLS = new Map([
+  ["ArrowRight", "right"], ["ArrowLeft", "left"], ["ArrowUp", "up"],
+  ["Space", "spacebar"], ["KeyF", "fKey"], ["KeyD", "special"],
+]);
+
 export class Game {
   constructor(gameNetLogic) {
-    // set a debug mode for displaying shapeRects
-    this.isDebugMode = false;
+    this.showStats = false;
     this.gameNetLogic = gameNetLogic;
 
     this.input = {
@@ -27,6 +40,7 @@ export class Game {
       up: false,
       spacebar: false,
       fKey: false,
+      special: false,
     };
 
     this.colors = new SpriteColors();
@@ -87,6 +101,7 @@ export class Game {
     this.click = this.processClick.bind(this);
     this.keyDown = this.onkeydown.bind(this);
     this.keyUp = this.onkeyup.bind(this);
+    this.clearInput = this.releaseControls.bind(this);
     this.frame = null;
   }
 
@@ -96,6 +111,8 @@ export class Game {
     this.canvas.addEventListener("mousedown", this.click);
     document.addEventListener("keydown", this.keyDown);
     document.addEventListener("keyup", this.keyUp);
+    window.addEventListener("blur", this.clearInput);
+    document.addEventListener("visibilitychange", this.clearInput);
     this.frame = window.requestAnimationFrame(this.tick);
   }
 
@@ -105,6 +122,9 @@ export class Game {
     this.canvas?.removeEventListener("mousedown", this.click);
     document.removeEventListener("keydown", this.keyDown);
     document.removeEventListener("keyup", this.keyUp);
+    window.removeEventListener("blur", this.clearInput);
+    document.removeEventListener("visibilitychange", this.clearInput);
+    this.releaseControls();
     this.user.userSprite = null;
     for (const id of this.room.userIds) {
       const player = this.gameNetLogic.clientUserManager.users.get(id);
@@ -112,42 +132,44 @@ export class Game {
     }
   }
 
-  onkeyup(e) {
-    // console.log("key up " + e.code);
-    if (!e.target.closest?.("input, select, textarea")) e.preventDefault();
-
-    if (e.code === "ArrowRight") {
-      this.input.right = false;
-    } else if (e.code === "ArrowLeft") {
-      this.input.left = false;
-    } else if (e.code === "ArrowUp") {
-      this.input.up = false;
-    } else if (e.code === "Space") {
-      this.input.spacebar = false;
-    } else if (e.code === "KeyF") {
-      this.input.fKey = false;
-      // attempt to only allow a single press for the f key
-      this.singlePress = true;
+  releaseControls() {
+    for (const key of Object.keys(this.input)) this.input[key] = false;
+    this.powerupPressed = false;
+    this.specialPressed = false;
+    const ship = this.user?.userSprite;
+    if (ship) {
+      ship.fireSecondaryWeapon = false;
+      ship.firePrimaryWeapon = false;
+      ship.specialHeld = false;
+      ship.specialPressed = false;
+      ship.thrustOn = false;
     }
   }
 
-  onkeydown(e) {
-    if (e.target.closest?.("input, select, textarea")) return;
-    // console.log("key down " + e.code);
-    e.preventDefault();
+  onkeyup(e) {
+    const key = CONTROLS.get(e.code);
+    if (key) this.input[key] = false;
+  }
 
-    if (e.code === "ArrowRight") {
-      this.input.right = true;
-    } else if (e.code === "ArrowLeft") {
-      this.input.left = true;
-    } else if (e.code === "ArrowUp") {
-      this.input.up = true;
-    } else if (e.code === "Space") {
-      this.input.spacebar = true;
-    } else if (e.code === "KeyF" && this.singlePress) {
-      this.input.fKey = true;
-      this.singlePress = false;
+  onkeydown(e) {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing ||
+        e.target.closest?.("input, select, textarea, [contenteditable=true]")) return;
+    if (e.code === "F3") {
+      e.preventDefault();
+      if (e.repeat) return;
+      this.showStats = !this.showStats;
+      this.statsStart = this.fps = undefined;
+      this.statsFrames = 0;
+      return;
     }
+    const key = CONTROLS.get(e.code);
+    if (!key || this.mode !== "playing" || this.user.gameOver) return;
+    e.preventDefault();
+    if (e.repeat || this.input[key]) return;
+    this.input[key] = true;
+    // Keep quick taps until the next tick, even if keyup precedes that tick.
+    if (key === "fKey") this.powerupPressed = true;
+    if (key === "special") this.specialPressed = true;
   }
 
   prepareCanvas() {
@@ -162,7 +184,7 @@ export class Game {
     this.otherStatusCanvas.height = 474;
 
     // set the other status bar so that it is aligned with the game screen
-    this.otherStatusCanvas.style.marginTop = this.userStatusCanvas.height;
+    this.otherStatusCanvas.style.marginTop = this.userStatusCanvas.height + "px";
 
     this.userStatusContext = this.userStatusCanvas.getContext("2d");
     this.otherStatusContext = this.otherStatusCanvas.getContext("2d");
@@ -174,14 +196,13 @@ export class Game {
     document.body.style.margin = 0;
     document.body.style.padding = 0;
 
-    // set the width and height of the game canvas
-    this.canvas.width = window.innerWidth - 2 * this.otherStatusCanvas.width;
-    this.canvas.height = window.innerHeight;
+    // Keep game coordinates stable across browser sizes.
+    this.canvas.width = VIEW.width;
+    this.canvas.height = VIEW.height;
     this.context.clearRect(0, 0, this.canvas.width, this.canvas.height);
   }
 
   update() {
-    // console.log("gameloop updating");
     const user = this.gameNetLogic.clientUserManager.users.get(
       this.gameNetLogic.userId,
     );
@@ -194,15 +215,13 @@ export class Game {
       user.userSprite.dRotate = -1 * Math.abs(user.userSprite.dRotate);
       user.userSprite.isRotating = true;
     }
-    if (this.input.up) {
-      user.userSprite.thrustOn = true;
-    }
-    if (this.input.spacebar) {
-      user.userSprite.firePrimaryWeapon = true;
-    }
-    if (this.input.fKey) {
-      user.userSprite.fireSecondaryWeapon = true;
-    }
+    const ship = user.userSprite;
+    ship.thrustOn = this.input.up;
+    ship.firePrimaryWeapon = this.input.spacebar;
+    if (this.powerupPressed) ship.fireSecondaryWeapon = true;
+    ship.specialPressed = this.specialPressed;
+    ship.specialHeld = this.input.special;
+    this.powerupPressed = this.specialPressed = false;
 
     // methods from doPlayCycle
     this.cycle++;
@@ -244,10 +263,6 @@ export class Game {
     // refresh the user bar after getting a powerup
     if (this.refreshUserBar) {
       this.drawUserBar(this.userStatusContext);
-
-      // TODO - find where to send the user state outside of the draw method
-      // only send the state when it is updated
-      // don't send every time it is redrawn
     }
     if (this.refreshOtherBar) {
       this.drawOtherBar(this.otherStatusContext, this.refreshAll);
@@ -259,8 +274,7 @@ export class Game {
    * Reset the game
    */
   reset() {
-    for (const key of Object.keys(this.input)) this.input[key] = false;
-    this.singlePress = true;
+    this.releaseControls();
     this.init();
     this.color = this.colors.colors[this.user.slot][0];
     this.gameOver = false;
@@ -275,33 +289,12 @@ export class Game {
   init() {
     this.prepareCanvas();
 
-    // use these to track playable board size
-    // world (including outside areas)
-    // board center
-    // set the board width to the canvas width
-    // this.board = { width: 430, height: 423 };
-    this.board = { width: this.canvas.width, height: this.canvas.height };
-    this.viewport = { width: this.canvas.width, height: this.canvas.height };
-    // this is the entire size of the virtual world for rendering stars
-    this.world = {
-      width: this.board.width + this.viewport.width,
-      height: this.board.width + this.viewport.height,
-    };
-
-    // this holds the upper left corner of the viewable rectangle
-    this.viewportRect = new Rectangle(
-      (this.board.width - this.viewport.width) / 2,
-      (this.board.height - this.viewport.height) / 2,
-      this.viewport.width,
-      this.viewport.height,
-    );
-
-    this.globalBoundingRect = new Rectangle(
-      0,
-      0,
-      this.board.width,
-      this.board.height,
-    );
+    this.board = this.viewport = VIEW;
+    const arena = ARENAS[this.room.boardSize] ?? ARENAS[3];
+    this.world = { width: arena.width, height: arena.height };
+    this.orbitDistance = arena.orbit;
+    this.viewportRect = new Rectangle(0, 0, VIEW.width, VIEW.height);
+    this.globalBoundingRect = new Rectangle(0, 0, arena.width, arena.height);
 
     // set position for the welcome screen elements
     this.intro = { width: 410, height: 260 };
@@ -336,11 +329,9 @@ export class Game {
     this.refreshUserBar = true;
 
     // clear sprite arrays
-    this.allSprites = new Map();
-    this.badGuys = new Map();
-    this.goodGuys = new Map();
-
-    this.orbitDistance = [0, 150, 240, 280][room.boardSize] ?? 280;
+    this.allSprites.clear();
+    this.badGuys.clear();
+    this.goodGuys.clear();
 
     this.resetClock();
     this.waitTicks = 0;
@@ -356,21 +347,8 @@ export class Game {
 
     this.winningUserString = null;
 
-    // create a new user that starts at the center of the board
-    // with the specified ship type
-    const user = this.gameNetLogic.clientUserManager.users.get(
-      this.gameNetLogic.userId,
-    );
-    // move this to the joinRoom area?
-    user.userSprite = new UserSprite(
-      this.board.width / 2,
-      this.board.height / 2,
-      this.userShipType,
-      this,
-    );
-
-    user.userSprite.addSelf();
-    user.userSprite.setUser(user.userId);
+    const user = this.user;
+    this.spawnShip();
 
     this.initBorderShade(user);
 
@@ -420,15 +398,30 @@ export class Game {
       for (let i = 0; i < steps; i++) {
         this.advanceIndicators();
         this.update();
-        if (i + 1 < steps) {
-          const viewport = this.user.userSprite.getViewportRect();
-          this.allSprites.forEach(sprite => {
-            sprite.inView = sprite.inViewingRect(viewport);
-          });
+        const viewport = this.user.userSprite.getViewportRect();
+        for (const sprite of this.allSprites.values()) {
+          sprite.inView = sprite.inViewingRect(viewport);
         }
       }
     }
     this.render();
+    if (this.showStats) {
+      this.statsStart ??= timeStamp;
+      this.statsFrames = (this.statsFrames ?? 0) + 1;
+      const elapsed = timeStamp - this.statsStart;
+      if (elapsed >= 1000) {
+        this.fps = Math.round(this.statsFrames * 1000 / elapsed);
+        this.statsFrames = 0;
+        this.statsStart = timeStamp;
+      }
+      const ctx = this.context;
+      ctx.save();
+      ctx.fillStyle = "white";
+      ctx.font = "14px monospace";
+      ctx.textAlign = "right";
+      ctx.fillText(`${this.fps ?? "…"} FPS · ${this.allSprites.size} sprites`, VIEW.width - 12, 36);
+      ctx.restore();
+    }
   }
 
   advanceIndicators() {
@@ -451,13 +444,13 @@ export class Game {
 
   doBehavior() {
     // loop through all the sprites and remove or do the behavior
-    this.allSprites.forEach((sprite) => {
+    for (const sprite of this.allSprites.values()) {
       if (sprite.shouldRemoveSelf) {
         sprite.removeSelf();
       } else {
         sprite.behave();
       }
-    });
+    }
 
     // checks the user message queue and removes messages are past due
     if (
@@ -467,57 +460,38 @@ export class Game {
       this.userMessages.shift();
     }
 
-    // sets the probability that an enemy will generate
-    const gameTimeSeconds = this.cycle / TICKS_PER_SECOND;
-    let genEnemyProb = 500;
-    if (gameTimeSeconds > 240) {
-      genEnemyProb = 400;
-    } else if (gameTimeSeconds > 120) {
-      genEnemyProb = 450;
-    } else if (gameTimeSeconds > 80) {
-      genEnemyProb = 500;
-    } else if (gameTimeSeconds < 40) {
-      // don't generate enemies in the first 40 seconds of the game
-      return;
+    // Spawn odds increase twice after the initial grace period.
+    const seconds = this.cycle / TICKS_PER_SECOND;
+    if (seconds < 40) return;
+    const odds = seconds > 240 ? 400 : seconds > 120 ? 450 : 500;
+    if (WHUtil.randInt(odds) === 1) {
+      const portal = this.randomOpponentPortal();
+      if (portal) portal.shouldGenEnemy = true;
     }
+  }
 
-    // as the game goes up in seconds, the probability that an enemy will spawn increases
-    if (WHUtil.randInt(genEnemyProb) == 1) {
-      // we are generating enemies for all users currently playing
-      // but this starts at a 'random' user and generates enemies for all users
-      // now, just loop through all users to generate enemies
-      // let j = WHUtil.randInt() % this.users.length;
-      // let userInfo = this.users[(j + b) % this.users.length];
-
-      const room = this.gameNetLogic.clientRoomManager.getRoomById(
-        this.gameNetLogic.roomId,
-      );
-
-      // remove this user's userId
-      let userIds = room.userIds.filter(
-        (userId) => userId != null && userId != this.gameNetLogic.userId,
-      );
-
-      // get a random user
-      const user = this.gameNetLogic.clientUserManager.users.get(
-        userIds[WHUtil.randInt(userIds.length)],
-      );
-
-      // set that random user's portal to generate an enemy
-      if (user.isPlaying() && user.portalSprite != null) {
-        user.portalSprite.shouldGenEnemy = true;
-      }
+  randomOpponentPortal() {
+    // Reservoir sampling gives each live opponent an equal chance without
+    // building a temporary list. Teammates have no hostile portal.
+    let chosen = null;
+    let count = 0;
+    for (const id of this.room.userIds) {
+      if (id == null || id === this.gameNetLogic.userId) continue;
+      const player = this.gameNetLogic.clientUserManager.users.get(id);
+      if (!player?.isPlaying() || (this.room.isTeamRoom && player.teamId === this.teamId)) continue;
+      if (WHUtil.randInt(++count) === 0) chosen = player.portalSprite;
     }
+    return chosen;
   }
 
   // check for collisions between good/bad sprites
   doCollisions() {
     for (const enemy of this.badGuys.values()) {
-      if (enemy.hasCollided) continue;
+      if (enemy.shouldRemoveSelf || enemy.hasCollided) continue;
       for (const friendly of this.goodGuys.values()) {
         // Keep Map order and let special attacks such as nukes use their
         // own collision rules. Piercing hits can leave the enemy active.
-        if (friendly.hasCollided || !enemy.isCollision(friendly)) continue;
+        if (friendly.shouldRemoveSelf || friendly.hasCollided || !enemy.isCollision(friendly)) continue;
         friendly.setCollided(enemy);
         enemy.setCollided(friendly);
         if (enemy.hasCollided) break;
@@ -540,6 +514,10 @@ export class Game {
         const user = this.gameNetLogic.clientUserManager.users.get(
           room.userIds[i],
         );
+        if (user.offsetCycle > 0) {
+          user.offsetCycle--;
+          user.refresh = this.refreshOtherBar = true;
+        }
         if (user.timeoutAttacks(now)) {
           this.refreshOtherBar = true;
         }
@@ -608,6 +586,13 @@ export class Game {
         this.drawTeamStuff(context);
       }
 
+      for (const sprite of this.allSprites.values()) {
+        const visible = this.mode === "playing" ? sprite.inView : sprite.inViewingRect(viewportRect);
+        if (visible && !sprite.shouldRemoveSelf) sprite.drawSelf(context);
+      }
+
+      context.translate(viewportRect.x, viewportRect.y);
+
       if (this.incomingCycle > 0) {
         context.font = "40px helvetica";
 
@@ -619,30 +604,6 @@ export class Game {
           context.strokeText("N U K E", this.board.width / 2, 240);
         }
       }
-
-      // draw all sprites
-      this.allSprites.forEach((sprite) => {
-        if (sprite != null) {
-          // check if the sprite is in the viewportRect
-          sprite.inView = sprite.inViewingRect(viewportRect);
-          if (sprite.inView) {
-            sprite.drawSelf(context);
-
-            // display shapeRects when in debug mode
-            // if (this.isDebugMode) {
-            // context.beginPath();
-            // context.strokeRect(
-            //   sprite.shapeRect.x,
-            //   sprite.shapeRect.y,
-            //   sprite.shapeRect.width,
-            //   sprite.shapeRect.height
-            // );
-            // }
-          }
-        }
-      });
-
-      context.translate(viewportRect.x, viewportRect.y);
 
       // draw the incoming icons
       const img = WHUtil.smallPowerups;
@@ -736,9 +697,9 @@ export class Game {
           room.userIds[i],
         );
 
-        if (user.isPlaying() && user.userSprite != null) {
-          let n = user.portalSprite.x - user.userSprite.x;
-          let n2 = user.portalSprite.y - user.userSprite.y;
+        if (user.isPlaying()) {
+          let n = user.portalSprite.x - this.user.userSprite.x;
+          let n2 = user.portalSprite.y - this.user.userSprite.y;
           let hyp = Math.hypot(n, n2);
           if (hyp >= this.portalVisibility) {
             let n3 = (180 * n) / hyp;
@@ -905,7 +866,8 @@ export class Game {
     let b = 3 - this.teamId;
 
     let color = ClientRoomManager.TEAM_COLORS[b];
-    let boardCenterX = this.board.width / 2;
+    const boardCenterX = this.world.width / 2;
+    const boardCenterY = this.world.height / 2;
     context.strokeStyle = color;
     context.fillStyle = color;
 
@@ -927,10 +889,10 @@ export class Game {
           user.teamId != this.teamId
         ) {
           let n = portalSprite.x - boardCenterX;
-          let n2 = portalSprite.y - boardCenterX;
+          let n2 = portalSprite.y - boardCenterY;
           for (let n3 = this.orbitDistance / 35, j = 0; j < n3 - 1; j++) {
             let n4 = boardCenterX + (n / n3) * j;
-            let n5 = boardCenterX + (n2 / n3) * j;
+            let n5 = boardCenterY + (n2 / n3) * j;
 
             context.lineWidth = 1;
             WHUtil.setColor(context, ClientRoomManager.TEAM_COLORS[b]);
@@ -973,14 +935,14 @@ export class Game {
     } else {
       context.strokeRect(-24, -24, 48, 48);
     }
-    context.translate(0, UserSprite.fighterData[fighterNumber][0]);
+    context.translate(0, UserSprite.fighterData[fighterNumber].yTranslation);
     const fighterPolygon = UserSprite.previewPolygons[fighterNumber];
     WHUtil.drawScaledPoly(
       context,
       fighterPolygon,
       UserSprite.fighterData[fighterNumber].shipScale,
     );
-    context.translate(0, -UserSprite.fighterData[fighterNumber][0]);
+    context.translate(0, -UserSprite.fighterData[fighterNumber].yTranslation);
     if (UserSprite.fighterData[fighterNumber].trackingCannons >= 1) {
       context.beginPath();
       context.arc(0, 0, 5, 0, 2 * Math.PI);
@@ -994,50 +956,29 @@ export class Game {
   }
 
   processClick(event) {
-    // console.log(`Clicked on x: ${event.x} y: ${event.y}`);
+    if (this.mode !== "waiting") return;
+    // Convert page pixels back into logical coordinates after a CSS resize.
+    const box = this.canvas.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const x = (event.clientX - box.left) * VIEW.width / box.width - this.intro_shipX;
+    const y = (event.clientY - box.top) * VIEW.height / box.height - this.intro_shipY;
+    if (x < 0 || x >= SHIP_COUNT * SHIP_CELL || y < 0 || y >= SHIP_CELL) return;
+    this.userShipType = Math.floor(x / SHIP_CELL);
+    this.zoomInIntro = 0;
+    this.waitTicks = WAIT_TICKS_PER_DRAW;
+    this.user.shipType = this.userShipType;
+    this.user.userSprite.removeSelf();
+    this.spawnShip();
+    this.sendState();
+  }
 
-    // determine if the click is in the intro area
-    // check if we are in the 'waiting' mode of the game
-    if (this.mode == "waiting") {
-      if (
-        this.canvas.offsetTop + this.intro_shipY <= event.y &&
-        event.y <= this.canvas.offsetTop + this.intro_shipY + this.intro.height
-      ) {
-        if (
-          this.canvas.offsetLeft + this.intro_shipX <= event.x &&
-          event.x <=
-            this.canvas.offsetLeft + this.intro_shipX + this.intro.width - 10
-        ) {
-          // get the box that it is over
-          // subtract the introX from the eventx
-          let xOffset = event.x - this.canvas.offsetLeft - this.intro_shipX;
-          let xSelection = Math.floor((xOffset * SHIP_COUNT) / this.intro.width);
-          this.userShipType = xSelection;
-          this.zoomInIntro = 0;
-          this.waitTicks = WAIT_TICKS_PER_DRAW;
-
-          // TODO send over the network that the ship has changed
-          const user = this.gameNetLogic.clientUserManager.users.get(
-            this.gameNetLogic.userId,
-          );
-          user.shipType = this.userShipType;
-
-          // change the user to the selected ship
-          user.userSprite.removeSelf();
-
-          user.userSprite = new UserSprite(
-            this.board.width / 2,
-            this.board.height / 2,
-            this.userShipType,
-            this,
-          );
-          user.userSprite.addSelf();
-          user.userSprite.setUser(user.userId);
-
-          this.sendState();
-        }
-      }
-    }
+  spawnShip() {
+    // Start just outside the orbit so a warping portal cannot overlap the ship.
+    const ship = new UserSprite(this.world.width / 2,
+      this.world.height / 2 + this.orbitDistance + 100, this.userShipType, this);
+    this.user.userSprite = ship;
+    ship.addSelf();
+    ship.setUser(this.user.userId);
   }
 
   /**
@@ -1215,7 +1156,6 @@ export class Game {
       upgradeLevel,
     };
     this.gameNetLogic.network?.sendPacket(packet);
-    // monitorexit(super.m_logic.getNetwork())
   }
 
   sendUserDestroyed(killedBy) {
@@ -1228,7 +1168,6 @@ export class Game {
     this.gameNetLogic.network?.sendPacket(packet);
   }
 
-  // monitorexit(super.logic.getNetwork())
 
   /**
    * handles the game packet receipt
@@ -1388,6 +1327,7 @@ export class Game {
         this.refreshUserBar = true;
         destroyedUser.gameOver = true;
         if (destroyedUserId == this.gameNetLogic.userId) {
+          this.releaseControls();
           return;
         }
         destroyedUser.refresh = true;
@@ -1417,9 +1357,6 @@ export class Game {
           return;
         }
 
-        if (this.gameOver) {
-          return;
-        }
         // get the portalSprite for the fromUser
         const fromUser = this.gameNetLogic.clientUserManager.users.get(
           fromUserId,

@@ -69,7 +69,6 @@ export class Sprite {
       polygon.drawPolygon(context);
       context.translate(-this.x, -this.y);
     }
-    this.shapeRect = this.getShapeRect();
     if (this.sentByUser) {
       Sprite.drawFlag(
         context,
@@ -90,16 +89,7 @@ export class Sprite {
   behave() {
     this.move(this.vx, this.vy);
     this.spriteCycle++;
-    if (
-      this.hasCollided
-      // need to set the global bounds
-      // this caused the thrust to disappear when it was
-      // outside of the GlobalBounds
-      // ||
-      // (!this.bounded && !this.inGlobalBounds(this.x, this.y))
-    ) {
-      this.shouldRemoveSelf = true;
-    }
+    if (this.hasCollided) this.shouldRemoveSelf = true;
   }
 
   /**

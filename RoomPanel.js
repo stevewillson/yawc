@@ -28,7 +28,7 @@ export class RoomPanel {
     roomPanelDiv.id = "roomPanelDiv";
 
     roomPanelDiv.style.display = "grid";
-    roomPanelDiv.style["grid-template-columns"] = "1fr 2fr 1fr";
+    centerDiv.className = "playfield";
 
     leftDiv.appendChild(this.userAreaHtml());
     this.roomChatPanel = new ChatPanel(this.gamePanel, true);

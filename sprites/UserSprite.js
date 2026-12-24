@@ -1,5 +1,5 @@
 import { isShipType } from "../ShipType.js";
-import { Rectangle } from "../Rectangle.js";
+import { HeatSeekerMissile } from "./HeatSeekerMissile.js";
 import { RotationalPolygon } from "../RotationalPolygon.js";
 import { WHUtil } from "../WHUtil.js";
 import { BulletSprite } from "./BulletSprite.js";
@@ -424,6 +424,12 @@ export class UserSprite extends Sprite {
     [10, 5, 2, 34, 6],
   ];
 
+  static TURTLE_COST = 15;
+  static TURTLE_COOLDOWN = 300;
+  static SHIFT_COOLDOWN = 30;
+  static SALVO_COOLDOWN = 60;
+  static SALVO_SIZE = 17;
+  static FIELD_RADIUS = 300;
   static HEAT_SEEKER_REGEN_MS = 20000;
   static bulletColors = ["white", "blue", "magenta", "red"];
 
@@ -478,19 +484,15 @@ export class UserSprite extends Sprite {
     }
 
     this.trackingCannons = UserSprite.fighterData[shipSelect].trackingCannons;
-    if (this.trackingCannons > 0) {
-      this.turretLocations = [];
-    }
     this.specialType = UserSprite.fighterData[shipSelect].specialType;
-    if (this.specialType == 2) {
-      this.shapeShifterFighterShape = 0;
-      // this.handleShapeShift();
-    }
+    this.specialReadyAt = 0;
+    this.nextTrackingShot = this.trackingFiringRate;
+    this.shieldCyclesLeft = 0;
+    if (this.specialType === 2) this.setForm(0);
 
     // ship state
     this.isUnderEMPEffect = false;
 
-    // this.thrust = 0.45;
     this.thrustCount = 0;
     this.thrustOn = false;
 
@@ -644,7 +646,7 @@ export class UserSprite extends Sprite {
     }
   }
 
-  fireBulletAngle(angle) {
+  fireBulletAngle(angle, tracking = false) {
     let bulletSprite = new BulletSprite(
       Math.cos(angle) * 12 + this.x,
       Math.sin(angle) * 12 + this.y,
@@ -660,7 +662,7 @@ export class UserSprite extends Sprite {
       Math.sin(angle) * 10 + this.vy,
     );
     bulletSprite.addSelf();
-    this.lastShotCycle = this.spriteCycle + this.shotDelay;
+    if (!tracking) this.lastShotCycle = this.spriteCycle + this.shotDelay;
   }
 
   // called every cycle to draw the user's ship
@@ -668,104 +670,22 @@ export class UserSprite extends Sprite {
     if (this.bInvisible || this.shouldRemoveSelf) {
       return;
     }
-    // if (this.targetSprite != null && !this.targetSprite.shouldRemoveSelf) {
-    // context.strokeStyle = this.color;
-    // WHUtil.drawTarget(paramGraphics, this.targetSprite.x,
-    // this.targetSprite.y);
-    // }
-
-    // always draw the user at the center of the map
     context.translate(this.x, this.y);
-    // if (this.specialType == 3) {
-    //   let b = 0;
-    // while (true) {
-    //   if (b < this.heatSeekerRounds) {
-    //     paramGraphics.setColor(this.color);
-    //     paramGraphics.fillRect(-18, 28 - b * 6, 5, 5);
-    //   }
-    //   paramGraphics.setColor(Color.gray);
-    //   paramGraphics.drawRect(-18, 28 - b * 6, 5, 5);
-    //   if (++b >= 3) {
-    //     paramGraphics.translate(-this.x + this.targetX,
-    //                             -this.y + this.targetY);
-    //     paramGraphics.setColor((this.heatSeekerRounds > 0) ? this.color
-    //                                                          : Color.gray);
-    //     paramGraphics.drawLine(0, -10, 0, 10);
-    //     paramGraphics.drawLine(-10, 0, 10, 0);
-    //     paramGraphics.translate(this.x - this.targetX,
-    //                             this.y - this.targetY);
-    //     break;
-    //   }
-    // }
-    // }
-
-    // draw the user polygon
-    this.rPoly.polygon.drawPolygon(
-      context,
-      this.game.colors.colors[this.user.slot][0],
-    );
-
-    // paramGraphics.drawPolygon(this.drawPoly.xpoints, this.drawPoly.ypoints,
-    //                           this.drawPoly.npoints);
-    // if (this.isUnderEMPEffect) {
-    //   paramGraphics.setColor(Color.white);
-    //   byte b = 0;
-    //   do {
-    //     WHUtil.drawCenteredCircle(paramGraphics, WHUtil.randInt(3),
-    //                               WHUtil.randInt(3), 20);
-    //     WHUtil.drawCenteredCircle(paramGraphics, WHUtil.randInt(8),
-    //                               WHUtil.randInt(8), 15);
-    //   } while (++b < 3);
-    // }
-    // if (this.isFiringAttractor) {
-    //   int j = 300 - this.spriteCycle % 300;
-    //   byte b = 0;
-    //   do {
-    //     paramGraphics.setColor(
-    //         Sprite.g_colors[this.slot][(this.spriteCycle + b * 4) % 20]);
-    //     j = (j + 100) % 300;
-    //     WHUtil.drawCenteredCircle(paramGraphics, 0.0D, 0.0D, j);
-    //   } while (++b < 3);
-    // }
-    // if (this.trackingCannons > 0)
-    //   for (byte b = 0; b < this.trackingCannons; b++) {
-    //     int j;
-    //     paramGraphics.setColor(this.color);
-    // context.beginPath();
-    // context.arc(this.turretLocations[b][0],
-    //                               this.turretLocations[b][1], 5, 0, 2 * Math.PI);
-    // context.fill();
-
-    //     if (this.targetSprite == null) {
-    //       j = (int)this.angle;
-    //     } else {
-    //       j = (int)WHUtil.findAngle(this.targetSprite.x,
-    //                                 this.targetSprite.y, this.x,
-    //                                 this.y);
-    //     }
-    //     paramGraphics.setColor(Color.black);
-    //
-    // context.beginPath();
-    // context.arc( this.turretLocations[b][0], this.turretLocations[b][1],
-    //   5, -j - 20 * (2*Math.PI/360), 40* (2*Math.PI/360))
-    //   context.fill();
-    // }
-    // if (this.shieldCyclesLeft > 0) {
-    //   Color color = Color.gray;
-    //   if (this.shieldCyclesLeft > 40) {
-    //     color = Color.green;
-    //   } else if (this.shieldCyclesLeft > 20) {
-    //     color = Color.yellow;
-    //   }
-    //   paramGraphics.setColor(color);
-    //   if (this.fighterType == 7) {
-    //     WHUtil.drawCenteredCircle(paramGraphics, 0.0D, 0.0D, 28);
-    //     WHUtil.drawCenteredCircle(paramGraphics, 0.0D, 0.0D, 26);
-    //   } else {
-    //     WHUtil.drawCenteredCircle(paramGraphics, 0.0D, 0.0D, 20);
-    //     WHUtil.drawCenteredCircle(paramGraphics, 0.0D, 0.0D, 18);
-    //   }
-    // }
+    this.rPoly.polygon.drawPolygon(context, this.game.colors.colors[this.user.slot][0]);
+    if (this.shieldCyclesLeft > 0 || this.isFiringAttractor) {
+      context.strokeStyle = this.isFiringAttractor ? "cyan" : "lime";
+      WHUtil.drawCenteredCircle(context, 0, 0,
+        this.isFiringAttractor ? UserSprite.FIELD_RADIUS : 30);
+    }
+    if (this.specialType) {
+      context.fillStyle = "white";
+      context.font = "12px Helvetica";
+      context.textAlign = "center";
+      const label = this.specialLabel();
+      const remaining = Math.max(0, this.specialReadyAt - this.spriteCycle);
+      context.fillText("D · " + label +
+        (remaining ? " " + Math.ceil(remaining / 60) + "s" : ""), 0, -38);
+    }
     if (this.health < this.MAX_HEALTH / 3) {
       WHUtil.setColor(context, "red");
     } else if (this.health < (2 / 3) * this.MAX_HEALTH) {
@@ -781,12 +701,6 @@ export class UserSprite extends Sprite {
     context.stroke();
     this.game.drawTeamShape(context, 25, 15);
     context.translate(-this.x, -this.y);
-
-    // draw thrust trail
-    if (this.thrustOn) {
-      this.drawThrust();
-      this.thrustOn = false;
-    }
   }
 
   rotate(degrees) {
@@ -807,7 +721,7 @@ export class UserSprite extends Sprite {
     thrustSprite.addSelf();
   }
 
-  drawThrust() {
+  emitThrust() {
     if (this.thrustCount > 3) {
       let i = this.spriteCycle % 20;
       this.drawOneThrust((this.angle + i) * 0.017453292519943295, 3);
@@ -817,7 +731,6 @@ export class UserSprite extends Sprite {
   }
 
   handleThrust() {
-    this.thrustOn = true;
     this.doMaxThrust(this.thrust);
 
     if (this.game.gameNetLogic.soundOn) {
@@ -867,6 +780,88 @@ export class UserSprite extends Sprite {
     return true;
   }
 
+  // Flash borrows movement and weapons, never the other hull's health.
+  setForm(index) {
+    this.form = index;
+    const data = UserSprite.fighterData[index];
+    this.rPoly = new RotationalPolygon(UserSprite.shipShapes[index]);
+    this.rotate(0);
+    this.dRotate = data.dRotate;
+    this.maxThrust = data.maxThrust;
+    this.thrust = data.thrust;
+    this.thrustUpgradeStatus = data.thrustUpgrade;
+    this.retros = data.thrustUpgrade > 0;
+    this.setShot(data.shotUpgrade);
+    this.maxShotUpgrade = this.maxThrustUpgrade = true;
+    this.getShapeRect();
+  }
+
+  specialLabel() {
+    switch (this.specialType) {
+      case 1: return this.health > UserSprite.TURTLE_COST ? "Cannon" : "Low armor";
+      case 2: return this.form === 0 ? "Tank" : "Squid";
+      case 3: return "Missiles " + this.heatSeekerRounds;
+      case 4: return this.isFiringAttractor ? "Field on" : "Field";
+    }
+  }
+
+  updateSpecial() {
+    const pressed = this.specialPressed;
+    this.specialPressed = false;
+    this.isFiringAttractor = false;
+    if (this.isUnderEMPEffect || this.spriteCycle < this.specialReadyAt) return;
+    if (this.specialType === 4 && (this.specialHeld || pressed)) {
+      this.isFiringAttractor = true;
+      for (const target of this.game.badGuys.values()) {
+        const pickup = target.spriteName === "pup";
+        if (target.shouldRemoveSelf || (!pickup && target.indestructible)) continue;
+        const dx = target.x - this.x, dy = target.y - this.y;
+        const distance = Math.hypot(dx, dy);
+        if (!distance || distance > UserSprite.FIELD_RADIUS) continue;
+        const speed = pickup ? -6 : 6;
+        target.setVelocity(speed * dx / distance, speed * dy / distance);
+      }
+    } else if (pressed && this.specialType === 1 && this.health > UserSprite.TURTLE_COST) {
+      this.game.clearScreen();
+      this.changeHealth(-UserSprite.TURTLE_COST);
+      this.game.sendState();
+      this.specialReadyAt = this.spriteCycle + UserSprite.TURTLE_COOLDOWN;
+    } else if (pressed && this.specialType === 2) {
+      this.setForm(this.form === 0 ? 2 : 0);
+      this.specialReadyAt = this.spriteCycle + UserSprite.SHIFT_COOLDOWN;
+    } else if (pressed && this.specialType === 3 && this.heatSeekerRounds > 0) {
+      const x = this.x + 200 * Math.cos(this.radAngle);
+      const y = this.y + 200 * Math.sin(this.radAngle);
+      for (let i = 0; i < UserSprite.SALVO_SIZE; i++) {
+        const missile = new HeatSeekerMissile(this.x, this.y, this.game);
+        missile.setGood(x, y, i * 2 * Math.PI / UserSprite.SALVO_SIZE);
+        missile.setUser(this.user.userId);
+        missile.addSelf();
+      }
+      this.heatSeekerRounds--;
+      this.specialReadyAt = this.spriteCycle + UserSprite.SALVO_COOLDOWN;
+    }
+  }
+
+  fireTrackingCannons() {
+    let nearest = null;
+    let best = Infinity;
+    for (const target of this.game.badGuys.values()) {
+      if (!target.inView || target.indestructible || target.shouldRemoveSelf ||
+          target.spriteName === "pup") continue;
+      const distance = (target.x - this.x) ** 2 + (target.y - this.y) ** 2;
+      if (distance < best) {
+        best = distance;
+        nearest = target;
+      }
+    }
+    if (!nearest) return;
+    const angle = Math.atan2(nearest.y - this.y, nearest.x - this.x);
+    for (let i = 0; i < this.trackingCannons && this.game.nBullets < this.maxShots; i++) {
+      this.fireBulletAngle(angle + (i - (this.trackingCannons - 1) / 2) * 0.06, true);
+    }
+  }
+
   activateEMP() {
     this.isUnderEMPEffect = true;
     this.cyclesLeftUnderEMP = 150;
@@ -882,82 +877,16 @@ export class UserSprite extends Sprite {
       this.indestructible = false;
     }
     super.behave();
-    // check keys
-    // want to move the logic for key handling away from this area
-    // let i = Sprite.model.left;
-    // let j = Sprite.model.right;
-    // let k = Sprite.model.up;
-    // let m = Sprite.model.fire;
-    // let n = Sprite.model.secondaryFire;
-    // let i1 = Sprite.model.tertiaryFire;
-
-    // mess everything up if under the effect of an EMP
-    if (this.isUnderEMPEffect) {
-      if (this.cyclesLeftUnderEMP < 1) {
-        this.isUnderEMPEffect = false;
-      } else {
-        this.cyclesLeftUnderEMP--;
-        // i = Sprite.model.right;
-        // j = Sprite.model.left;
-        switch (this.empType) {
-          case 0:
-            // m = Sprite.model.up;
-            // k = Sprite.model.fire;
-            break;
-          case 1:
-            // n = Sprite.model.fire;
-            break;
-          case 2:
-            // m = Sprite.model.right;
-            // j = Sprite.model.up;
-            // k = Sprite.model.left;
-            // i = Sprite.model.fire;
-            break;
-        }
-      }
+    if (this.isUnderEMPEffect && --this.cyclesLeftUnderEMP <= 0) this.isUnderEMPEffect = false;
+    if (this.specialType === 3 && this.game.getTimeElapsed() >= this.nextHSRegen) {
+      this.heatSeekerRounds = Math.min(3, this.heatSeekerRounds + 1);
+      this.nextHSRegen += UserSprite.HEAT_SEEKER_REGEN_MS;
     }
-    if (this.specialType == 3) {
-      this.targetX = this.x + 200 * Math.cos(this.radAngle);
-      this.targetY = this.y + 200 * Math.sin(this.radAngle);
-      if (this.game.getTimeElapsed() >= this.nextHSRegen) {
-        if (this.heatSeekerRounds < 3) this.heatSeekerRounds++;
-        this.nextHSRegen += UserSprite.HEAT_SEEKER_REGEN_MS;
-      }
-    }
-    let weaponsReady = true;
-    let thrustEnabled = true;
-
-    // patched in for now - SW 9/11/23
-    let tertiaryFire = 0;
-
-    if (tertiaryFire > 0) {
-      if (this.spriteCycle > this.nextTFireCycle) {
-        switch (this.specialType) {
-          case 1:
-            handleTurtleCannon();
-            this.nextTFireCycle = this.spriteCycle + 10;
-            break;
-          case 2:
-            handleShapeShift();
-            this.nextTFireCycle = this.spriteCycle + 4;
-            break;
-          case 3:
-            fireHeatSeeker();
-            this.nextTFireCycle = this.spriteCycle + 4;
-            break;
-          case 4:
-            firePowerupAttractor();
-            this.isFiringAttractor = true;
-            thrustEnabled = false;
-            weaponsReady = false;
-            break;
-        }
-      }
-    } else {
-      this.isFiringAttractor = false;
-    }
-    if (this.trackingCannons > 0 && weaponsReady) {
-      // this.handleTrackingCannon();
+    this.updateSpecial();
+    const weaponsReady = !this.isFiringAttractor;
+    if (weaponsReady && this.trackingCannons && this.spriteCycle >= this.nextTrackingShot) {
+      this.fireTrackingCannons();
+      this.nextTrackingShot = this.spriteCycle + this.trackingFiringRate;
     }
 
     // check if the user is rotating
@@ -966,9 +895,10 @@ export class UserSprite extends Sprite {
       this.isRotating = false;
     }
 
-    if (this.thrustOn && thrustEnabled) {
+    if (this.thrustOn && !this.isFiringAttractor) {
       this.thrustCount++;
       this.handleThrust();
+      this.emitThrust();
     } else {
       this.thrustCount = 0;
       this.thrustOn = false;
@@ -977,6 +907,7 @@ export class UserSprite extends Sprite {
       this.decel(0.995);
     }
 
+    if (!weaponsReady) this.fireSecondaryWeapon = false;
     if (weaponsReady) {
       if (this.fireSecondaryWeapon && this.lastShotCycle < this.spriteCycle) {
         this.firePowerup();
@@ -997,12 +928,8 @@ export class UserSprite extends Sprite {
   // get the view box location for the user
   // this is the upper left of the viewing rectangle
   getViewportRect() {
-    this.game.viewportRect = new Rectangle(
-      this.x - this.game.viewport.width / 2,
-      this.y - this.game.viewport.height / 2,
-      this.game.viewport.width,
-      this.game.viewport.height,
-    );
+    const { width, height } = this.game.viewport;
+    this.game.viewportRect.setBounds(this.x - width / 2, this.y - height / 2, width, height);
     return this.game.viewportRect;
   }
 }
