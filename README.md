@@ -19,6 +19,10 @@ Below are screenshots from the game
 
 ![yawc gameplay](./readme_images/game_screenshot.png)
 
+## Running the game server
+
+From the repository root, run `deno run --allow-net --allow-read=./favicon.ico server/main.ts`. The server uses port 6049 and serves the icon at `/favicon.ico`. The web client also references the icon from its static site root.
+
 ## Regression tests
 
 Run the server type check and multiplayer tests from the repository root with Deno 2.

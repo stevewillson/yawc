@@ -35,6 +35,11 @@ def local_servers():
 
 
 def exercise(browser, url, port):
+    request = browser.new_context().request
+    # Both the static client and the WebSocket server serve the same icon.
+    for origin in (url, f"http://127.0.0.1:{port}"):
+        icon = request.get(f"{origin}/favicon.ico")
+        assert icon.ok and icon.body().startswith(b"\x00\x00\x01\x00")
     errors = []
 
     def login(name):
