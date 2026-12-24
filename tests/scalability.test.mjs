@@ -29,15 +29,21 @@ test("distant polygons skip vertex tests and touching edges still hit", () => {
   assert.ok(checks > 0);
 });
 
-test("polygon rejection matches direct checks even when sprite bounds move", () => {
-  const a = square(0, 0).polygon;
-  const b = square(0, 0).polygon;
-  b.bounds.setLocation(12, -8);
-  a.addPoint(25, 4);
-  for (let dx = -30; dx <= 30; dx++) {
-    for (let dy = -20; dy <= 20; dy++) {
-      const expected = a.xpoints.some((x, i) => b.contains(x + dx, a.ypoints[i] + dy));
-      assert.equal(a.hasVertexInside(b, dx, dy), expected);
+test("translated diamond hits match an independent distance check", () => {
+  const a = square(40, 50);
+  const b = square(40, 50);
+  // Two radius-five diamonds touch at Manhattan distance ten. This
+  // checks both directions, including offsets inside the bounding box.
+  for (const sprite of [a, b]) {
+    sprite.polygon = new Polygon([-5, 0, 5, 0], [0, -5, 0, 5], 4);
+  }
+  for (let dx = -12; dx <= 12; dx++) {
+    for (let dy = -12; dy <= 12; dy++) {
+      b.setLocation(a.x + dx, a.y + dy);
+      b.getShapeRect();
+      const expected = Math.abs(dx) + Math.abs(dy) <= 10;
+      assert.equal(a.isCollision(b), expected);
+      assert.equal(b.isCollision(a), expected);
     }
   }
 });
@@ -48,7 +54,8 @@ test("translated polygon accepts enclosed rectangles without moving its bounds",
   assert.equal(ship.isCollision(shot), true);
   assert.equal(ship.polygon.bounds.x, -5);
   shot.shapeRect.setLocation(300, 400);
-  ship.getPolygon = () => assert.fail("distant rectangles need no vertices");
+  ship.polygon.contains = ship.polygon.crossesEdge = () =>
+    assert.fail("distant rectangles need no vertices");
   assert.equal(ship.isCollision(shot), false);
 });
 

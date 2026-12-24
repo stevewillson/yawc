@@ -50,10 +50,4 @@ export class InflatorSprite extends Sprite {
       PowerupSprite.genPowerup(this.x, this.y, this.game).addSelf();
     }
   }
-
-  getShapeRect() {
-    let bounds = this.polygon.bounds;
-    bounds.setLocation(this.x - bounds.width / 2, this.y - bounds.height / 2);
-    return bounds;
-  }
 }

@@ -19,3 +19,21 @@ Milliseconds per pass, median / 95th percentile of batch averages, measured on t
 The largest collision median used about 4% of a 16.67 ms frame. Keep the ordered pair traversal for now. Revisit spatial partitioning if larger matches or slower devices show significant frame pressure from collisions. A candidate index must preserve hit order and handle expanding radial attacks.
 
 Each wormhole lazily caches up to 20 ring images. Eight fully populated caches use about 17.9 MiB of raw RGBA pixels before browser overhead. Labels, team markers and outgoing effects remain dynamic.
+
+## Phase 3 geometry check
+
+This run compares a fresh checkout of `88401b4` with Phase 3 on the same host. Values are median / 95th percentile in milliseconds per pass. The clustered case takes more time with exact polygon tests. Timings vary between runs.
+
+| Scene | Main | Phase 3 | Hits before → after |
+| --- | ---: | ---: | ---: |
+| 120 enemies, 80 shots | 0.12 / 0.31 | 0.08 / 0.14 | 16 → 15 |
+| 400 enemies, 200 shots | 0.93 / 1.33 | 0.91 / 1.38 | 70 → 61 |
+| 400 enemies, 200 shots clustered | 0.32 / 0.37 | 0.40 / 0.68 | 195 → 193 |
+| 400 polygon enemies, 8 polygon targets | 0.09 / 0.16 | 0.06 / 0.11 | 4 → 2 |
+| 8 visible wormholes | 0.86 / 2.26 | 0.82 / 0.94 | — |
+
+The benchmark uses diamonds with a 16-pixel radius. Their bounding squares include empty corners. An independent check of the seeded encounters confirmed the new counts using absolute center offsets `dx` and `dy` and the same first-hit order.
+
+- Two diamonds overlap when `dx + dy <= 32`.
+- A diamond touches an 8-pixel square shot when `max(dx - 4, 0) + max(dy - 4, 0) <= 16`.
+- A 32-pixel square touches a shot when `max(dx, dy) <= 20`.

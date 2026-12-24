@@ -98,9 +98,19 @@ def exercise(browser, url, port):
     a.wait_for_selector("#GameCanvas")
     b.click(".joinRoomButton")
     b.wait_for_selector("#GameCanvas")
-    for score in [1, 2]:
+    # Exercise every ship in a real match. A failed update can stop just
+    # one client's animation loop while the other player keeps advancing.
+    for score in range(1, 5):
+        for page, ship in [(a, score - 1), (b, score + 3)]:
+            page.evaluate("""ship => game.canvas.dispatchEvent(new MouseEvent('mousedown', {
+              clientX: game.canvas.offsetLeft + game.intro_shipX + game.intro.width * (ship + 0.5) / 8,
+              clientY: game.canvas.offsetTop + game.intro_shipY + 10
+            }))""", ship)
+            assert page.evaluate("game.user.userSprite.shipSelect") == ship
         start(a, b)
-        # Verify the opponent actually receives fresh state in both rounds.
+        for page in [a, b]:
+            page.wait_for_function("game.cycle >= 12")
+        # Verify the opponent actually receives fresh state in each round.
         b.evaluate("game.user.userSprite.health = game.user.userSprite.MAX_HEALTH / 2; game.sendState()")
         a.wait_for_function("""game.gameNetLogic.clientUserManager.users
             .get(game.room.userIds[1]).healthPercent === 50""")
@@ -113,12 +123,12 @@ def exercise(browser, url, port):
         assert b.evaluate("duplicates === 0")
 
     a.locator("#GameCanvas").dispatch_event("mousedown", {"clientX": 1, "clientY": 1})
-    assert a.evaluate("clicks") == 1
+    assert a.evaluate("clicks") == 5
     c = login("Cam")
     c.click(".joinRoomButton")
     c.wait_for_function("""window.game && game.gameNetLogic.clientUserManager.users
-        .get(game.room.userIds[0]).wins === 2""")
-    assert c.evaluate("game.gameNetLogic.clientUserManager.users.get(game.room.userIds[0]).kills") == 2
+        .get(game.room.userIds[0]).wins === 4""")
+    assert c.evaluate("game.gameNetLogic.clientUserManager.users.get(game.room.userIds[0]).kills") == 4
     # The sender leaves before the incoming banner expires.
     start(a, b, c)
     c.evaluate("game.usePowerup(18, 2, game.room.userIds[0])")

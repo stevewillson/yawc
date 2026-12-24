@@ -174,10 +174,4 @@ export class GunshipSprite extends Sprite {
     this.rPoly.setAngle(this.radAngle);
     this.rTurretPoly.setAngle(this.radAngle);
   }
-
-  getShapeRect() {
-    let bounds = this.rPoly.polygon.bounds;
-    bounds.setLocation(this.x - bounds.width / 2, this.y - bounds.height / 2);
-    return bounds;
-  }
 }
