@@ -158,12 +158,6 @@ export class ScarabSprite extends Sprite {
     }
   }
 
-  getShapeRect() {
-    const bounds = this.polygon.bounds;
-    bounds.setLocation(this.x - bounds.width / 2, this.y - bounds.height / 2);
-    return bounds;
-  }
-
   setCollided(collided) {
     super.setCollided(collided);
     if (this.shouldRemoveSelf) {

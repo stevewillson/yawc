@@ -26,51 +26,10 @@ export class Rectangle {
     this.setDimensions(width, height);
   }
 
-  // check if there is any overlap between the two rectangles
-  intersects(rect2) {
-    // get the corners of the two rects
-    let lx1 = this.x;
-    let uy1 = this.y;
-    let rx1 = this.x + this.width;
-    let by1 = this.y + this.height;
-
-    let lx2 = rect2.x;
-    let uy2 = rect2.y;
-    let rx2 = rect2.x + rect2.width;
-    let by2 = rect2.y + rect2.height;
-
-    // Most sprite pairs are far apart. Skip the corner tests for those pairs.
-    if (rx1 < lx2 || rx2 < lx1 || by1 < uy2 || by2 < uy1) return false;
-
-    // upper left corner of the rect2 is within rect1
-    if (lx1 <= lx2 && lx2 <= rx1) {
-      if (uy1 <= uy2 && uy2 <= by1) {
-        return true;
-      }
-    }
-
-    // bottom right corner of the rect2 is within rect1
-    if (lx1 <= rx2 && rx2 <= rx1) {
-      if (uy1 <= by2 && by2 <= by1) {
-        return true;
-      }
-    }
-
-    // upper left corner of the rect1 is within rect2
-    if (lx2 <= lx1 && lx1 <= rx2) {
-      if (uy2 <= uy1 && uy1 <= by2) {
-        return true;
-      }
-    }
-
-    // bottom right corner of the rect1 is within rect2
-    if (lx2 <= rx1 && rx1 <= rx2) {
-      if (uy2 <= by1 && by1 <= by2) {
-        return true;
-      }
-    }
-
-    return false;
+  // Overlap on both axes includes crossing rectangles and touching edges.
+  intersects(other) {
+    return this.x <= other.x + other.width && other.x <= this.x + this.width &&
+      this.y <= other.y + other.height && other.y <= this.y + this.height;
   }
 
   contains(x, y) {

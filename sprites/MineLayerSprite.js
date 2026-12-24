@@ -80,10 +80,4 @@ export class MineLayerSprite extends Sprite {
       mineSprite.addSelf();
     }
   }
-
-  getShapeRect() {
-    const bounds = this.polygon.bounds;
-    bounds.setLocation(this.x - bounds.width / 2, this.y - bounds.height / 2);
-    return bounds;
-  }
 }

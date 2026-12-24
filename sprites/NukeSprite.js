@@ -80,7 +80,7 @@ export class NukeSprite extends Sprite {
     super.behave();
     switch (this.mode) {
       case "countdown": {
-        this.countdown = 8 - (window.performance.now() - this.dropTime) / 1000;
+        this.countdown = 8 - (this.game.getTimeElapsed() - this.dropTime) / 1000;
         this.shapeRect.reshape(this.x - 60, this.y - 60, 120, 120);
         if (this.countdown <= 0) {
           this.mode = "detonate";
@@ -129,7 +129,8 @@ export class NukeSprite extends Sprite {
 
   addSelf() {
     super.addSelf();
-    this.dropTime = window.performance.now();
+    // A suspended tab must not skip the countdown while movement is paused.
+    this.dropTime = this.game.getTimeElapsed();
     this.game.flashScreenColor = this.game.colors.colors[this.slot][0];
   }
 

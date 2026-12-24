@@ -530,6 +530,7 @@ export class Game {
    * if yes, then redraw the OtherBar
    */
   checkSidebar() {
+    const now = this.getTimeElapsed();
     const room = this.gameNetLogic.clientRoomManager.getRoomById(
       this.gameNetLogic.roomId,
     );
@@ -538,7 +539,7 @@ export class Game {
         const user = this.gameNetLogic.clientUserManager.users.get(
           room.userIds[i],
         );
-        if (user.timeoutAttacks()) {
+        if (user.timeoutAttacks(now)) {
           this.refreshOtherBar = true;
         }
       }
@@ -1189,6 +1190,8 @@ export class Game {
       return;
     }
     portalSprite.genBadPowerupEffect(powerupType, fromUserId, b2);
+    portalSprite.user.trackAttack(powerupType, this.getTimeElapsed());
+    this.refreshOtherBar = true;
     this.incomingCycle = 40;
     this.incomingIconCycle = 160;
     this.incomingWhoStack[this.incomingIconIndex] = fromUserId;

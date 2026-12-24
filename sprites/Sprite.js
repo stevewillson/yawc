@@ -261,26 +261,9 @@ export class Sprite {
    */
   isRectPolyCollision(sprite, sprite2) {
     const rect = sprite.shapeRect;
-    if (!rect || !sprite2.getShapeRect()?.intersects(rect)) return false;
+    if (!rect) return false;
     const polygon = sprite2.getPolygon();
-    if (!polygon) return false;
-
-    // Test vertices directly, then reuse the local extrema for the
-    // bounds check previously performed by a temporary translated Polygon.
-    for (let i = 0; i < polygon.npoints; i++) {
-      if (rect.contains(polygon.xpoints[i] + sprite2.x, polygon.ypoints[i] + sprite2.y)) {
-        return true;
-      }
-    }
-    const left = polygon.minX + sprite2.x;
-    const right = polygon.maxX + sprite2.x;
-    const top = polygon.minY + sprite2.y;
-    const bottom = polygon.maxY + sprite2.y;
-    // A rectangle corner lies inside when one endpoint on each axis fits.
-    const x2 = rect.x + rect.width;
-    const y2 = rect.y + rect.height;
-    return ((left <= rect.x && rect.x <= right) || (left <= x2 && x2 <= right)) &&
-      ((top <= rect.y && rect.y <= bottom) || (top <= y2 && y2 <= bottom));
+    return !!polygon && polygon.intersectsRect(rect, sprite2.x, sprite2.y);
   }
 
   /**
@@ -458,15 +441,18 @@ export class Sprite {
     if (shapePoly == null || thisPolygon == null) {
       return false;
     }
-    // Use the same offsets as the vertex tests in each direction.
-    // Calling getShapeRect here can mutate the polygon's own bounds.
-    const dx = this.x - sprite.x;
-    const dy = this.y - sprite.y;
-    return thisPolygon.hasVertexInside(shapePoly, -dx, -dy) ||
-      shapePoly.hasVertexInside(thisPolygon, dx, dy);
+    return thisPolygon.intersectsPolygon(shapePoly, sprite.x - this.x, sprite.y - this.y);
   }
 
   getShapeRect() {
+    // Reuse a world-space rectangle without modifying local polygon bounds.
+    // Asymmetric ships can extend farther on one side of their origin.
+    if (this.shapeType === 1) {
+      const bounds = this.getPolygon()?.bounds;
+      if (bounds) this.shapeRect.setBounds(
+        this.x + bounds.x, this.y + bounds.y, bounds.width, bounds.height,
+      );
+    }
     return this.shapeRect;
   }
 
@@ -489,7 +475,7 @@ export class Sprite {
     if (this.shapeRect == null) {
       return null;
     } else {
-      return this.shapeRect.intersects(viewportRect);
+      return this.getShapeRect().intersects(viewportRect);
     }
   }
 

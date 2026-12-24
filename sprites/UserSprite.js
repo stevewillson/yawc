@@ -423,6 +423,7 @@ export class UserSprite extends Sprite {
     [10, 5, 2, 34, 6],
   ];
 
+  static HEAT_SEEKER_REGEN_MS = 20000;
   static bulletColors = ["white", "blue", "magenta", "red"];
 
   constructor(x, y, shipSelect, game) {
@@ -496,6 +497,7 @@ export class UserSprite extends Sprite {
 
     this.lastShotCycle = 0;
     this.heatSeekerRounds = 3;
+    this.nextHSRegen = game.getTimeElapsed() + UserSprite.HEAT_SEEKER_REGEN_MS;
     this.killedBy = "";
     this.damagingPowerup = undefined;
     this.strDamagedByUser = undefined;
@@ -919,9 +921,9 @@ export class UserSprite extends Sprite {
     if (this.specialType == 3) {
       this.targetX = this.x + 200 * Math.cos(this.radAngle);
       this.targetY = this.y + 200 * Math.sin(this.radAngle);
-      if (System.currentTimeMillis() > this.nextHSRegen) {
+      if (this.game.getTimeElapsed() >= this.nextHSRegen) {
         if (this.heatSeekerRounds < 3) this.heatSeekerRounds++;
-        this.nextHSRegen = window.performance.now() + 20000;
+        this.nextHSRegen += UserSprite.HEAT_SEEKER_REGEN_MS;
       }
     }
     let weaponsReady = true;
@@ -1004,12 +1006,5 @@ export class UserSprite extends Sprite {
       this.game.viewport.height,
     );
     return this.game.viewportRect;
-  }
-
-  // get a shapeRect that is centered around the current location of the object with the bounds
-  getShapeRect() {
-    let bounds = this.rPoly.polygon.bounds;
-    bounds.setLocation(this.x - bounds.width / 2, this.y - bounds.height / 2);
-    return bounds;
   }
 }
