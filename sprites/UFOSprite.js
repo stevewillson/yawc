@@ -29,7 +29,6 @@ export class UFOSprite extends Sprite {
 
     this.powerupType = 9;
 
-    this.currentColor = 0;
     this.color = this.game.colors.colors[this.slot][0];
     this.dRotate = 30;
     this.thrust = 0.2;
@@ -45,9 +44,9 @@ export class UFOSprite extends Sprite {
 
     context.beginPath();
     context.strokeStyle =
-      this.game.colors.colors[this.slot][this.currentColor++ % 20];
+      this.game.colors.colors[this.slot][(2 * this.spriteCycle) % 20];
     context.fillStyle =
-      this.game.colors.colors[this.slot][this.currentColor++ % 20];
+      this.game.colors.colors[this.slot][(2 * this.spriteCycle + 1) % 20];
 
     context.ellipse(
       this.x,

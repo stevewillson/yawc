@@ -122,7 +122,7 @@ test("every ship draws its collision polygon without changing heading or bounds"
   game.drawTeamShape = () => {};
   const points = [];
   const ctx = {
-    beginPath() {}, closePath() {}, stroke() {}, translate() {}, strokeRect() {}, fillRect() {},
+    fillText() {}, beginPath() {}, closePath() {}, stroke() {}, translate() {}, strokeRect() {}, fillRect() {},
     moveTo(x, y) { points.push([x, y]); },
     lineTo(x, y) { points.push([x, y]); },
   };
@@ -139,7 +139,7 @@ test("every ship draws its collision polygon without changing heading or bounds"
       assert.deepEqual({ ...ship.getShapeRect() }, bounds);
       assert.equal(points.length, hull.npoints);
       const angle = ship.radAngle + Math.PI / 2;
-      for (const [i, [x, y]] of UserSprite.shipShapes[type].entries()) {
+      for (const [i, [x, y]] of UserSprite.shipShapes[ship.form ?? type].entries()) {
         assert.deepEqual(points[i], [hull.xpoints[i], hull.ypoints[i]]);
         assert.ok(Math.abs(points[i][0] - (x * Math.cos(angle) - y * Math.sin(angle))) < 1e-8);
         assert.ok(Math.abs(points[i][1] - (x * Math.sin(angle) + y * Math.cos(angle))) < 1e-8);

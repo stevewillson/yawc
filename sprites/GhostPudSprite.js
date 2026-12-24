@@ -120,18 +120,17 @@ export class GhostPudSprite extends Sprite {
     context.translate(-this.x, -this.y);
   }
 
-  // TODO - the sprites drift to the upper left corner of the board
   behave() {
     super.behave();
     if (this.directionalCycle <= 0) {
       if (this.x < 40) {
         this.vx = 1;
-      } else if (this.x > this.getShapeRect().width - 40) {
+      } else if (this.x > this.game.world.width - 40) {
         this.vx = -1;
       }
       if (this.y < 40) {
         this.vy = 1;
-      } else if (this.y > this.getShapeRect().height - 40) {
+      } else if (this.y > this.game.world.height - 40) {
         this.vy = -1;
       }
       this.setVelocity(this.vx, this.vy);
@@ -167,7 +166,7 @@ export class GhostPudSprite extends Sprite {
                 this.y,
               ) < 60
           ) {
-            this.game.usePowerup(18, 1, user.slot);
+            this.game.usePowerup(18, 1, user.userId);
             this.killSelf();
           }
         }

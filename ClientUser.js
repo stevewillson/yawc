@@ -166,7 +166,7 @@ export class ClientUser {
     this.refresh = false;
     context.fillStyle = this.gameOver
       ? "gray"
-      : this.offsetCycle == 30
+      : this.offsetCycle >= 29
       ? "orange"
       : "black";
     context.fillRect(0, 0, width, height);
@@ -223,7 +223,6 @@ export class ClientUser {
     let n4 = 15;
     let n5 = height / 2;
     if (this.offsetCycle > 0) {
-      this.offsetCycle--;
       n4 += WHUtil.randInt(2);
       n5 += WHUtil.randInt(2);
       this.refresh = true;

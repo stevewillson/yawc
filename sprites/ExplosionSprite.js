@@ -41,11 +41,12 @@ export class ExplosionSprite extends Sprite {
       }
       this.shapeRect.reshape(this.x - n, this.y - n, n * 2, n * 2);
       super.behave();
+    } else {
+      this.spriteCycle++;
     }
     if (this.spriteCycle > 40) {
       this.shouldRemoveSelf = true;
     }
-    this.spriteCycle++;
   }
 
   setPowerupExplosion() {

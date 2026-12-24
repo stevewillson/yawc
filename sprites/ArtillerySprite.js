@@ -41,12 +41,11 @@ export class ArtillerySprite extends Sprite {
     this.mode = 3;
     this.teleportationCounter = 45;
     this.shotsFiredThisRound = 0;
-    this.framesDrawn = 0;
+    this.visibleTicks = 0;
   }
 
   drawSelf(context) {
     super.drawSelf(context);
-    this.framesDrawn++;
     context.translate(this.x, this.y);
     WHUtil.setColor(context, this.game.colors.colors[this.slot][3]);
     let n = 1;
@@ -68,7 +67,7 @@ export class ArtillerySprite extends Sprite {
     context.strokeRect(-n2 / 2, 5, n2, n3);
     context.strokeRect(5, -n2 / 2, n3, n2);
 
-    WHUtil.setColor(context, this.game.colors.colors[this.slot][(1 - n) * 19]);
+    WHUtil.setColor(context, this.game.colors.colors[this.slot][Math.round((1 - n) * 19)]);
 
     this.rPoly.polygon.drawPolygon(context);
     context.translate(-this.x, -this.y);
@@ -92,10 +91,11 @@ export class ArtillerySprite extends Sprite {
 
   behave() {
     super.behave();
+    if (this.inView) this.visibleTicks++;
     this.setDegreeAngle(
       WHUtil.findAngle(this.userSprite.x, this.userSprite.y, this.x, this.y),
     );
-    if (this.mode != 3 && this.framesDrawn > 50) {
+    if (this.mode != 3 && this.visibleTicks > 50) {
       this.mode = 3;
       this.teleportationCounter = 45;
     }
@@ -147,10 +147,10 @@ export class ArtillerySprite extends Sprite {
       case 3: {
         if (this.teleportationCounter-- <= 0) {
           this.setLocation(
-            WHUtil.randInt(this.game.board.width),
-            WHUtil.randInt(this.game.board.height),
+            WHUtil.randInt(this.game.world.width),
+            WHUtil.randInt(this.game.world.height),
           );
-          this.framesDrawn = 0;
+          this.visibleTicks = 0;
           this.mode = 0;
           this.damage = 0;
           this.teleportationCounter = 45;

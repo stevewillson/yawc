@@ -19,6 +19,20 @@ Below are screenshots from the game
 
 ![yawc gameplay](./readme_images/game_screenshot.png)
 
+## Playing a match
+
+Pick a ship from the eight tiles before the countdown ends. Use Left and Right to turn, Up for thrust, Space for the main gun, and F to launch one stored powerup per press. Fire a powerup into an opponent's wormhole to send it. Losing focus releases the controls. F3 toggles the frame rate and sprite count.
+
+| Ship | Special controls |
+| --- | --- |
+| Rabbit | One automatic cannon tracks nearby visible enemies. |
+| Turtle | Press D to clear vulnerable targets in view. This costs 15 armor, requires more than 15 remaining, and recharges in five seconds. |
+| Flash | Press D to alternate Tank and Squid hulls, movement and weapons. Switching preserves health, takes half a second to recharge and disables permanent upgrades. |
+| Hunter | Press D to send 17 missiles toward a point 200 units ahead. They orbit for up to four seconds. The ship holds three salvos with a one-second firing cooldown, regenerates one every 20 seconds and refills from a heat-seeker pickup. |
+| Flagship | Hold D to attract pickups and repel vulnerable enemies within 300 units. The field disables thrust, firing and both tracking cannons until released. |
+
+The logical view is 960 × 640. Resizing changes the display scale without changing the simulation. Small, medium and large rooms use 1280 × 960, 1600 × 1120 and 1920 × 1280 arenas respectively. Use the same client version for all players.
+
 ## Running the game server
 
 From the repository root, run `deno run --allow-net --allow-read=./favicon.ico server/main.ts`. The server uses port 6049 and serves the icon at `/favicon.ico`. The web client also references the icon from its static site root.

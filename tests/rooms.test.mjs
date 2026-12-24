@@ -256,3 +256,27 @@ test("invalid ship IDs never reach other players or overwrite the last valid cho
   assert.equal(a.user.shipType, 7);
   assert.equal(b.packets.length, count);
 });
+
+test("attacks require a live opponent in the same active room", async () => {
+  const { clients: [a, b, c], start, room } = fixture(3);
+  const attack = (powerupType = 14, toUserId = b.user.userId) =>
+    a.receivePowerup({ powerupType, toUserId });
+  const received = () => b.packets.filter(p => p.type === "receivePowerup").length;
+  attack();
+  await start();
+  for (const type of [0, 5, 20, -1, 6.5, "6", null]) attack(type);
+  attack(6, a.user.userId);
+  attack(6, "absent");
+  room.isTeamRoom = true;
+  a.user.teamId = b.user.teamId = Team.GOLDTEAM;
+  c.user.teamId = Team.BLUETEAM;
+  attack();
+  assert.equal(received(), 0);
+  room.isTeamRoom = false;
+  attack();
+  assert.equal(received(), 1);
+  b.receiveUserDestroyed({});
+  attack();
+  b.receivePowerup({ powerupType: 14, toUserId: a.user.userId });
+  assert.equal(received(), 1);
+});

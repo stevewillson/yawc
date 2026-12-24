@@ -28,31 +28,19 @@ export class HeatSeekerMissile extends Sprite {
     this.thrust = 0.1;
     this.maxThrust = 7;
     this.rotate(0);
-    this.trackingSprite = this.game.user;
+    this.trackingSprite = this.game.user?.userSprite;
   }
 
   drawSelf(context) {
     if (this.spriteType == 2) {
-      context.strokeStyle = this.game.color;
-      let x = this.x;
-      let y = this.y;
-
-      for (let i = 1; i < 20; i++) {
-        let n2 = (this.index - i + 20) % 20;
-        context.moveTo(this.lastJointPoint[n2][0], this.lastJointPoint[n2][1]);
-        context.lineTo(x, y);
-        x = this.lastJointPoint[n2][0];
-        y = this.lastJointPoint[n2][1];
+      context.strokeStyle = this.color;
+      context.beginPath();
+      context.moveTo(this.x, this.y);
+      for (let i = 1; i < this.lastJointPoint.length; i++) {
+        const point = this.lastJointPoint[(this.index - i + 20) % 20];
+        context.lineTo(point[0], point[1]);
       }
-
-      for (let i = 1; i < 20; i++) {
-        context.translate(this.trackingX, this.trackingY);
-        context.moveTo(0, -10);
-        context.lineTo(0, 10);
-        context.moveTo(-10, 0);
-        context.lineTo(10, 0);
-        context.translate(-this.trackingX, -this.trackingY);
-      }
+      context.stroke();
     } else {
       context.translate(this.x, this.y);
       context.strokeStyle = this.game.colors.colors[this.slot][0];
@@ -64,28 +52,28 @@ export class HeatSeekerMissile extends Sprite {
   behave() {
     super.behave();
     if (this.spriteType == 2) {
-      if (this.delayTime-- <= 0) {
-        this.delayTime = 5;
-        let n = 0;
-        this.vx = n;
-        this.vy = n;
-        this.realTrack(this.trackingX, this.trackingY, false);
-      }
+      // Spread the salvo around one aim point, then orbit it for four seconds.
+      if (this.spriteCycle >= 240) return this.killSelf();
+      const phase = this.phase + this.spriteCycle * 0.1;
+      const dx = this.trackingX + 45 * Math.cos(phase) - this.x;
+      const dy = this.trackingY + 45 * Math.sin(phase) - this.y;
+      const scale = Math.min(1, this.maxThrust / (Math.hypot(dx, dy) || 1));
+      this.setVelocity(dx * scale, dy * scale);
       this.lastJointPoint[this.index][0] = this.x;
       this.lastJointPoint[this.index++][1] = this.y;
       this.index %= 20;
       return;
     }
-    this.realTrack(this.trackingSprite.x, this.trackingSprite.y, false);
+    if (this.trackingSprite) this.realTrack(this.trackingSprite.x, this.trackingSprite.y, false);
   }
 
-  setGood(trackingX, trackingY, delayTime) {
+  setGood(trackingX, trackingY, phase) {
     this.spriteType = 2;
     this.trackingSprite = undefined;
     this.trackingX = trackingX;
     this.trackingY = trackingY;
 
-    super.isBullet = true;
+    this.isBullet = true;
     this.isHeatSeeker = true;
 
     this.dRotate = 20;
@@ -93,9 +81,9 @@ export class HeatSeekerMissile extends Sprite {
     this.maxThrust = 8;
     this.setHealth(1);
     this.damage = 50;
-    this.delayTime = delayTime;
+    this.phase = phase;
 
-    this.index = undefined;
+    this.index = 0;
 
     this.lastJointPoint = [];
     for (let i = 0; i < 20; i++) {

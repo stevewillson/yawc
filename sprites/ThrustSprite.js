@@ -29,7 +29,7 @@ export class ThrustSprite extends Sprite {
 
   behave() {
     super.behave();
-    if (this.spriteCycle++ > ThrustSprite.MAX_CYCLE) {
+    if (this.spriteCycle > ThrustSprite.MAX_CYCLE) {
       this.shouldRemoveSelf = true;
     }
     this.radius = Math.max(2, 10 - this.spriteCycle / 2);

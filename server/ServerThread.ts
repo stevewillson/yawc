@@ -153,7 +153,14 @@ export class ServerThread {
     packet: { powerupType: number; toUserId: string; upgradeLevel?: number },
   ) {
     if (this.user?.roomId == null || this.user.slot == null) return;
+    const room = this.server.roomManager.rooms.get(this.user.roomId);
+    const target = this.server.userManager.users.get(packet.toUserId);
+    if (!room || room.status !== RoomStatus.PLAYING || !this.user.isAlive ||
+        !target?.isAlive || target === this.user || target.roomId !== room.roomId ||
+        (room.isTeamRoom && target.teamId === this.user.teamId)) return;
+    // Types 0–5 are local pickups. Only offensive effects travel through portals.
     const powerupType = packet.powerupType;
+    if (!Number.isInteger(powerupType) || powerupType < 6 || powerupType > 19) return;
     const toUserId = packet.toUserId;
     // Only Ghost Pud uses the upgrade as an additional enemy count.
     const level = packet.upgradeLevel ?? 0;

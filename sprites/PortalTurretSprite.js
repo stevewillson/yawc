@@ -73,7 +73,7 @@ export class PortalTurretSprite extends Sprite {
       context.beginPath();
       context.arc(
         this.portal.x + 115 * Math.cos(this.orbitAngle + i * 0.1),
-        this.portal.x + 115 * Math.sin(this.orbitAngle + i * 0.1),
+        this.portal.y + 115 * Math.sin(this.orbitAngle + i * 0.1),
         3,
         0,
         2 * Math.PI,
