@@ -84,8 +84,8 @@ export class Game {
     // only use key handlers when the game is in focus?
     // key press handlers
     // TODO - may need to modify to allow for chatting while in game
-    document.onkeydown = (e) => this.onkeydown(e);
-    document.onkeyup = (e) => this.onkeyup(e);
+    document.onkeydown = (e) => { if (this.gameNetLogic.roomId) this.onkeydown(e); };
+    document.onkeyup = (e) => { if (this.gameNetLogic.roomId) this.onkeyup(e); };
   }
 
   onkeyup(e) {

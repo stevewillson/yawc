@@ -87,6 +87,7 @@ export class LobbyPanel {
 
     const logoutButton = document.createElement("button");
     logoutButton.innerText = "Logout";
+    logoutButton.onclick = () => this.gameNetLogic.logout();
     logoutButton.className = "lobbyButton";
 
     // logoutButton.onclick = () => this.processLogin();

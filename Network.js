@@ -10,33 +10,19 @@ export class Network {
     this.gameNetLogic = gameNetLogic;
   }
 
-  login(gameId, majorVersion, minorVersion, username, password) {
+  login(gameId, majorVersion, minorVersion, username) {
     // start a new websocket
     this.socket = new WebSocket(
       `${GameSettings.socketType}://${GameSettings.host}:${GameSettings.port}/${GameSettings.endpoint}/`
     );
 
-    this.socket.onerror = (e) => {
-      console.log(`Could not connect to server`);
-      return "ERROR";
-    };
-    this.socket.onopen = (e) => {
-      const packet = {
-        type: "login",
-        username,
-        // TODO - use a hash of the password
-        password,
-        gameId,
-        majorVersion,
-        minorVersion,
-        clientVersion: 1.2,
-      };
-      console.log(`Sending ${JSON.stringify(packet)}`);
-      this.socket.send(JSON.stringify(packet));
+    this.socket.onclose = () => this.gameNetLogic.logout("Connection closed. Please try again.");
+    this.socket.onopen = () => {
+      this.socket.send(JSON.stringify({
+        type: "login", username, gameId, majorVersion, minorVersion, clientVersion: 1.2,
+      }));
     };
     this.socket.onmessage = (e) => this.processPackets(e.data);
-    // success for login is true
-    return true;
   }
 
   processPackets(packet) {
@@ -94,14 +80,8 @@ export class Network {
   }
 
   disconnect() {
-    this.staticbConnected = false;
-    const packet = {
-      // stream.writeByte(1);
-      type: "logout",
-    };
-    this.socket.send(JSON.stringify(packet));
-
-    // close the websocket
+    if (!this.socket) return;
+    this.socket.onopen = this.socket.onmessage = this.socket.onclose = null;
     this.socket.close();
     this.socket = null;
   }

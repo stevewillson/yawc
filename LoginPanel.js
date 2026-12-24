@@ -1,22 +1,12 @@
 export class LoginPanel {
-  connectionStatusMsg;
-  pnlGame;
-  tfUsername;
-  tfPassword;
-
-  setLoginEnabled(enabled) {
-    this.tfUsername.setEnabled(enabled);
-    this.tfPassword.setEnabled(enabled);
-    this.cfBtnLogin.setEnabled(enabled);
-    if (enabled) {
-      this.tfPassword.setText("");
-    }
-    this.tfUsername.transferFocus();
+  constructor(gamePanel) {
+    this.gamePanel = gamePanel;
   }
 
-  constructor(gamePanel) {
-    this.connectionStatusMsg = "";
-    this.gamePanel = gamePanel;
+  setStatus(message, pending = false) {
+    this.status.textContent = message;
+    this.button.disabled = pending;
+    if (!pending) this.username.focus();
   }
 
   toHtml() {
@@ -40,19 +30,11 @@ export class LoginPanel {
     usernameField.type = "text";
     loginDiv.appendChild(usernameField);
 
-    usernameLabel.for = usernameField.id;
-
-    const passwordLabel = document.createElement("label");
-    passwordLabel.innerText = "Password:";
-    loginDiv.appendChild(passwordLabel);
-
-    const passwordField = document.createElement("input");
-    passwordField.name = "password";
-    passwordField.id = "password";
-    passwordField.type = "password";
-    loginDiv.appendChild(passwordField);
-
-    passwordLabel.for = passwordField.id;
+    usernameLabel.htmlFor = usernameField.id;
+    this.username = usernameField;
+    usernameField.onkeydown = (event) => {
+      if (event.key === "Enter" && !event.isComposing) this.button.click();
+    };
 
     const loginButton = document.createElement("button");
     loginButton.className = "loginButton";
@@ -61,23 +43,17 @@ export class LoginPanel {
     loginButton.type = "submit";
     loginButton.onclick = () => this.processLogin();
 
-    loginDiv.appendChild(loginButton);
-
+    this.button = loginButton;
+    this.status = document.createElement("div");
+    this.status.setAttribute("role", "status");
+    loginDiv.append(loginButton, this.status);
     return loginDiv;
   }
 
   processLogin() {
-    // get username
-    // get password
-    const username = document.getElementById("username").value;
-    const password = document.getElementById("password").value;
-    console.log(`Logging in. Username: ${username} Password: ${password}`);
-
-    const loginSuccess = this.gamePanel.gameNetLogic.login(username, password);
-
-    // if a successful login, show the lobby screen
-    if (loginSuccess) {
-      this.gamePanel.showLobby();
-    }
+    const name = this.username.value.trim();
+    if (!name) return this.setStatus("Enter a username");
+    this.setStatus("Connecting…", true);
+    this.gamePanel.gameNetLogic.login(name);
   }
 }

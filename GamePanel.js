@@ -26,7 +26,10 @@ export class GamePanel {
   }
 
   showLogin() {
-    // add the loginPanel div to the html
+    document.getElementById("lobbyPanelDiv")?.remove();
+    document.getElementById("roomPanelDiv")?.remove();
+    document.onkeydown = document.onkeyup = null;
+    this.roomPanel = new RoomPanel(this);
     let loginPanelDiv = document.getElementById("loginPanelDiv");
     if (loginPanelDiv != undefined) {
       loginPanelDiv.hidden = false;

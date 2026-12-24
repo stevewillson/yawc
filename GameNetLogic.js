@@ -34,38 +34,27 @@ export class GameNetLogic {
   }
 
   // login
-  login(username, password) {
-    if (this.network != null) {
-      // this.network.disconnect();
-      this.network = null;
-    }
-    // this.pnlGame.getLobbyPanel().getTablePanel().clearTables();
-    // this.pnlGame.getLobbyPanel().getUserPanel().clearUsers();
-    // this.pnlGame.getLobbyPanel().getChatPanel().clearLines();
-    // CFSkin.getSkin().addWelcomeMessage(
-    //   this.pnlGame.getLobbyPanel().getChatPanel()
-    // );
-
+  login(username) {
+    if (this.network) return;
     this.network = new Network(this);
+    this.network.login(1, 0, 1, username);
+  }
 
-    const majorVersion = 0;
-    const minorVersion = 1;
-    const gameId = 1;
-
-    // Login will return true if successful.
-    return this.network.login(
-      gameId,
-      majorVersion,
-      minorVersion,
-      username,
-      password
-    );
+  logout(message = "") {
+    this.network?.disconnect();
+    this.network = null;
+    this.roomId = this.userId = this.username = null;
+    this.clientUserManager.users.clear();
+    this.clientRoomManager.rooms = [];
+    this.gamePanel.showLogin();
+    this.gamePanel.loginPanel.setStatus(message);
   }
 
   finishLogin(userId, username) {
     this.userId = userId;
     this.username = username;
-    this.roomId = -1;
+    this.roomId = null;
+    this.gamePanel.showLobby();
     this.gamePanel.lobbyPanel.updateUsername(this.username);
 
     // list users and rooms
@@ -121,7 +110,7 @@ export class GameNetLogic {
 
   processPackets(packet) {
     const packetJSON = JSON.parse(packet);
-    console.log(`Received: ${packet}`);
+
     let type = packetJSON.type;
     switch (type) {
       case 0: {
@@ -131,7 +120,7 @@ export class GameNetLogic {
       }
 
       case "loginFailure": {
-        // show the login page again when login failure
+        this.logout(packetJSON.message);
         break;
       }
 
@@ -291,31 +280,15 @@ export class GameNetLogic {
       //                 break;
       //             }
 
-      case "lobbyMessage": {
-        // update the lobby panel with the message
-        const fromUserId = packetJSON.fromUserId;
-        const message = packetJSON.message;
-
-        break;
-      }
-
-      case "roomMessage": {
-        // update the room panel with the message
-        const fromUserId = packetJSON.fromUserId;
-        const message = packetJSON.message;
-
-        break;
-      }
-
+      case "lobbyMessage":
       case "privateMessage": {
-        // update in the lobby with a note saying that it is a special message
-
-        const fromUserId = packetJSON.fromUserId;
-        const toUserId = packetJSON.toUserId;
-        const message = packetJSON.message;
-
+        const sender = this.clientUserManager.users.get(packetJSON.fromUserId);
+        if (!sender) break;
+        const label = type === "privateMessage" ? "[Private] " : "";
+        this.gamePanel.lobbyPanel.chatPanel.append(label + sender.username, packetJSON.message);
         break;
       }
+
       // send a private message
       // public void sendPrivateMessage(String fromUser, String toUser, String message) {
       //             case 6: {

@@ -9,7 +9,7 @@ export class ServerThread {
   static TABLE_COUNTDOWN = 5;
   server;
   user;
-  clientVersion;
+  closed = false;
   socket;
   clientId;
 
@@ -26,52 +26,33 @@ export class ServerThread {
     socket.onerror = (error) => console.error("ERROR:", error);
   }
 
-  receiveLogin(packet) {
-    console.log("Login attempted...");
+  receiveLogin(packet: { username: string; clientVersion: number }) {
+    if (this.user || this.closed) return;
+    const username = typeof packet.username === "string" ? packet.username.trim() : "";
+    if (!username) return this.sendLoginFailed("Enter a username");
+    if (packet.clientVersion !== 1.2) {
+      return this.sendLoginFailed("Wrong client version, refresh the page");
+    }
+    if (this.server.userManager.usernameTaken(username)) {
+      return this.sendLoginFailed("Username already taken");
+    }
 
-    const username = packet.username;
-    console.log(`Login from ${username}`);
-    // this.password = packet.password;
-    // this.gameId = packet.gameId;
-    // this.majorVersion = packet.majorVersion;
-    // this.minorVersion = packet.minorVersion;
-    this.clientVersion = packet.clientVersion;
     this.user = new ServerUser(this.clientId, username);
-
-    if (this.server.userManager.usernameTaken(this.user.username)) {
-      this.sendLoginFailed("Username already taken");
-      this.server.clients.delete(this);
-      return;
-    }
-
-    if (this.clientVersion != 1.2) {
-      this.sendLoginFailed(
-        "Wrong client version, check website for updated client",
-      );
-      this.server.clients.delete(this);
-      return;
-    }
-
-    this.sendLoginSucceed();
-
-    // Add user
     this.server.userManager.addUser(this.user);
-
-    // send out user logging in to all clients
+    this.server.clients.set(this.clientId, this);
+    this.sendLoginSucceed();
     this.server.broadcastUser(this.user.userId);
   }
 
   handleUserDisconnect() {
-    // check if the user was logged in
+    if (this.closed) return;
+    this.closed = true;
     this.server.clients.delete(this.clientId);
-    if (this.user != null) {
-      console.log(`User ${this.user.username} logged out`);
-      if (this.user.roomId != null) {
-        this.receiveLeaveRoom();
-      }
-      this.server.userManager.removeUser(this.user);
-      this.server.broadcastUserLogout(this.user.userId);
-    }
+    if (!this.user) return;
+    if (this.user.roomId != null) this.receiveLeaveRoom();
+    this.server.userManager.removeUser(this.user);
+    this.server.broadcastUserLogout(this.user.userId);
+    this.user = null;
   }
 
   // receive a user state packet from a client
@@ -332,9 +313,9 @@ export class ServerThread {
     this.socket.send(JSON.stringify(packet));
   }
 
-  sendLoginFailed(errorMsg) {
+  sendLoginFailed(errorMsg: string) {
     const packet = {
-      type: "error",
+      type: "loginFailure",
       message: errorMsg,
     };
     this.socket.send(JSON.stringify(packet));
@@ -360,16 +341,12 @@ export class ServerThread {
     return room.userIds.map((id) => this.server.userManager.users.get(id)?.teamId ?? Team.NOTEAM);
   }
 
-  sendRoom(room) {
-    // TODO - don't store the password in the room,
-    // make a roomPasswordManager for the server
-    // to check if the password is correct
-    // byte opcode = 101;
-    const packet = {
+  sendRoom(room: ServerRoom) {
+    const { password: _password, ...details } = room;
+    this.socket.send(JSON.stringify({
       type: "roomInfo",
-      room: { ...room, teams: this.teamSlots(room) },
-    };
-    this.socket.send(JSON.stringify(packet));
+      room: { ...details, teams: this.teamSlots(room) },
+    }));
   }
 
   // send the current list of rooms
@@ -403,17 +380,6 @@ export class ServerThread {
   }
 
   sendJoinRoom(roomId, userId, slot, shipType, teamId) {
-    const room = this.server.roomManager.rooms.get(roomId);
-    const user = this.server.userManager.users.get(userId);
-
-    // TODO - remove this section to only handle passwords
-    // on the server
-    let roomPassword = "";
-    if (user.roomId == roomId) {
-      roomPassword = room.password;
-    }
-
-    // 	byte opcode = 102;
     const packet = {
       type: "joinRoom",
       roomId,
@@ -535,12 +501,21 @@ export class ServerThread {
     this.socket.send(JSON.stringify(packet));
   }
 
-  processPackets(packet) {
-    // read the packet that was received from the client
-    // get the JSON from the packet
-    const packetJSON = JSON.parse(packet);
-    let operation = packetJSON.type;
-    console.log(`Received ${operation} type packet`);
+  processPackets(packet: unknown) {
+    if (this.closed || typeof packet !== "string") return;
+    let packetJSON;
+    try {
+      packetJSON = JSON.parse(packet);
+    } catch {
+      return;
+    }
+    const operation = packetJSON?.type;
+    if (!this.user && operation !== "login") return;
+    if (["lobbyMessage", "roomMessage", "privateMessage"].includes(operation)) {
+      if (typeof packetJSON.message !== "string") return;
+      packetJSON.message = packetJSON.message.trim();
+      if (!packetJSON.message || packetJSON.message.length > 500) return;
+    }
     switch (operation) {
       case "noop": {
         // TODO - check how to add a "pong" function
@@ -557,6 +532,7 @@ export class ServerThread {
 
       case "logout": {
         this.handleUserDisconnect();
+        this.socket.close();
         break;
       }
 
