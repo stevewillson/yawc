@@ -304,16 +304,15 @@ export class PortalSprite extends Sprite {
   setCollided(sprite) {
     if (sprite.isBullet) {
       sprite.shouldRemoveSelf = true;
-      sprite.setCollided(this);
+      // Game.doCollisions already dispatched the projectile's impact.
+      // Absorb Hunter missiles without charging the next pickup.
+      if (sprite.isHeatSeeker) return;
       this.damageTaken += sprite.damage;
       if (this.damageTaken > 150) {
         // the portal is shot enough, generate a powerup
         let powerupSprite = PowerupSprite.genPowerup(this.x, this.y, this.game);
         powerupSprite.addSelf();
         this.damageTaken = 0;
-      }
-      if (sprite.isHeatSeeker) {
-        return;
       }
       let bulletSprite = sprite;
       if (bulletSprite.isPowerup) {

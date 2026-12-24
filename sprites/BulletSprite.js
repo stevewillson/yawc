@@ -115,6 +115,8 @@ export class BulletSprite extends Sprite {
   }
 
   setCollided(collided) {
+    // Wormholes absorb bullets even though they deal zero hull damage.
+    if (collided.spriteName === "wh") this.shouldRemoveSelf = true;
     super.setCollided(collided);
     if (this.concussive) {
       let angle = WHUtil.findAngle(collided.x, collided.y, this.x, this.y);

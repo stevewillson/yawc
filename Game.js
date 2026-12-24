@@ -225,8 +225,19 @@ export class Game {
 
     // methods from doPlayCycle
     this.cycle++;
-    this.doBehavior();
-    this.doCollisions();
+    // Pickups, abilities and hits can all change the same snapshot in one tick.
+    this.batchingState = true;
+    try {
+      this.doBehavior();
+      this.doCollisions();
+    } finally {
+      this.batchingState = false;
+    }
+    if (this.statePending) {
+      this.statePending = false;
+      // A lethal hit already sent the destruction packet.
+      if (!ship.shouldRemoveSelf) this.sendState();
+    }
     this.checkSidebar();
   }
 
@@ -302,10 +313,6 @@ export class Game {
     this.introY = this.board.height - this.intro.height - 10;
     this.intro_shipX = this.introX + 5;
     this.intro_shipY = this.introY + 40;
-
-    // https://stackoverflow.com/questions/16919601/html5-canvas-camera-viewport-how-to-actually-do-it
-    // want to render the game using a centered portal
-    this.portalVisibility = (this.board.width / 2) * 1.45;
 
     this.incomingCycle = 0;
     this.incomingIconCycle = 0;
@@ -573,7 +580,7 @@ export class Game {
 
       this.drawStars(context, "gray", this.narrowStar);
       // draw pointers to other wormholes
-      this.drawPointers(context);
+      this.drawPointers(context, viewportRect);
       context.translate(-viewportRect.x, -viewportRect.y);
       this.drawBorder(context);
       this.drawStars(context, "white", this.star);
@@ -687,7 +694,7 @@ export class Game {
   }
 
   // draw a line to point to other wormholes
-  drawPointers(context) {
+  drawPointers(context, viewportRect) {
     const room = this.gameNetLogic.clientRoomManager.getRoomById(
       this.gameNetLogic.roomId,
     );
@@ -700,8 +707,9 @@ export class Game {
         if (user.isPlaying()) {
           let n = user.portalSprite.x - this.user.userSprite.x;
           let n2 = user.portalSprite.y - this.user.userSprite.y;
-          let hyp = Math.hypot(n, n2);
-          if (hyp >= this.portalVisibility) {
+          // Show the arrow as soon as the portal center leaves either axis.
+          if (!viewportRect.contains(user.portalSprite.x, user.portalSprite.y)) {
+            const hyp = Math.hypot(n, n2);
             let n3 = (180 * n) / hyp;
             let n4 = (180 * n2) / hyp;
             let n5 = n3 + this.viewport.width / 2;
@@ -1324,6 +1332,7 @@ export class Game {
           killer.kills = gamePacket.killCount ?? killer.kills + 1;
           killer.refresh = true;
         }
+        this.refreshOtherBar = true;
         this.refreshUserBar = true;
         destroyedUser.gameOver = true;
         if (destroyedUserId == this.gameNetLogic.userId) {
@@ -1378,7 +1387,10 @@ export class Game {
    * Send the user's current information
    */
   sendState() {
-    // stream.writeByte(106);
+    if (this.batchingState) {
+      this.statePending = true;
+      return;
+    }
     // get the state from the clientUser
     const user = this.gameNetLogic.clientUserManager.users.get(
       this.gameNetLogic.userId,
