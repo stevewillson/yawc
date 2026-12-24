@@ -615,15 +615,15 @@ export class UserSprite extends Sprite {
     }
     if (health != this.health) {
       this.strDamagedByUser = null;
+      this.damagingPowerup = undefined;
+      this.lostHealth = health - this.health;
       if (collided.color != null && collided.sentByUser) {
         // set the username for the damaging user
         this.strDamagedByUser = this.game.room.getUser(collided.slot);
         this.damagingPowerup = collided.powerupType;
-        this.lostHealth = health - this.health;
-
-        // send the userState with the updated health
-        this.game.sendState();
       }
+      // Enemy projectiles also change health, even without player attribution.
+      this.game.sendState();
       new ShrapnelSprite(
         this.x,
         this.y,

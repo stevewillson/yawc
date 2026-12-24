@@ -1,5 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { ClientUser } from "../ClientUser.js";
+import { Rectangle } from "../Rectangle.js";
+import { BulletSprite } from "../sprites/BulletSprite.js";
+import { HeatSeekerMissile } from "../sprites/HeatSeekerMissile.js";
 import { Game } from "../Game.js";
 import { SpriteColors } from "../SpriteColors.js";
 import { Sprite } from "../sprites/Sprite.js";
@@ -203,5 +207,96 @@ test("every supported attack creates sprites with finite positions", () => {
         assert.ok(Number.isFinite(sprite.x + sprite.y), "attack " + type);
       }
     }
+  }
+});
+
+test("enemy hits publish final health once per tick, including unattributed hits", () => {
+  const { game, user, ship } = match(6);
+  const packets = [];
+  delete game.sendState;
+  user.getUserState = ClientUser.prototype.getUserState;
+  game.gameNetLogic.network = { sendPacket: packet => packets.push(packet) };
+  for (let i = 0; i < 2; i++) {
+    const shot = new BulletSprite(ship.x, ship.y, game, 10, 5, "red", 1);
+    shot.setSentByEnemy(1, 12);
+    shot.addSelf();
+  }
+  game.update();
+  assert.equal(ship.health, ship.MAX_HEALTH - 20);
+  game.update();
+  assert.equal(packets.length, 1);
+  assert.equal(packets[0].healthPercent, 100 * ship.health / ship.MAX_HEALTH);
+});
+
+test("a wormhole absorbs a bullet once and preserves its impact effect", () => {
+  const { game, user } = match();
+  const portal = new PortalSprite(0, game, user);
+  portal.addSelf();
+  const shot = new BulletSprite(portal.x, portal.y, game, 10, 5, "red", 2);
+  shot.addSelf();
+  let hits = 0;
+  shot.setCollided = function (target) {
+    hits++;
+    BulletSprite.prototype.setCollided.call(this, target);
+  };
+  game.doCollisions();
+  assert.equal(hits, 1);
+  assert.equal(portal.damageTaken, 10);
+  assert.equal(shot.shouldRemoveSelf, true);
+  assert.ok([...game.allSprites.values()].some(s => s instanceof ExplosionSprite));
+});
+
+test("a Hunter salvo cannot charge or reset a wormhole pickup", () => {
+  const { game, user } = match();
+  const portal = new PortalSprite(0, game, user);
+  portal.addSelf();
+  portal.damageTaken = 149;
+  for (let i = 0; i < UserSprite.SALVO_SIZE; i++) {
+    const missile = new HeatSeekerMissile(portal.x, portal.y, game);
+    missile.setGood(portal.x, portal.y, i);
+    missile.addSelf();
+  }
+  game.doCollisions();
+  assert.equal(portal.damageTaken, 149);
+  assert.equal(game.badGuys.size, 1);
+  for (const sprite of game.goodGuys.values()) {
+    if (sprite.isHeatSeeker) assert.ok(sprite.shouldRemoveSelf);
+  }
+});
+
+test("a remote elimination refreshes both opponent rows on the next render", () => {
+  const { game, users } = match();
+  game.room = { userIds: [1, 2, 3], getUserId(slot) { return this.userIds[slot]; } };
+  game.gameNetLogic.clientRoomManager = { getRoomById: () => game.room };
+  const rows = [];
+  for (const id of [2, 3]) {
+    users.set(id, { userHeight: 50, draw() { rows.push(id); } });
+  }
+  game.draw = game.drawUserBar = () => {};
+  game.otherStatusContext = { save() {}, translate() {}, restore() {} };
+  game.refreshOtherBar = false;
+  game.handleGamePacket({ type: "userDestroyed", destroyedUserId: 2, killerSlot: 2, killCount: 4 });
+  game.render();
+  assert.deepEqual(rows, [2, 3]);
+  assert.equal(users.get(2).healthPercent, 0);
+  assert.equal(users.get(3).kills, 4);
+});
+
+test("portal arrows follow all four viewport edges and stay hidden inside", () => {
+  const { game, ship, users } = match();
+  game.viewport = { width: 960, height: 640 };
+  game.viewportRect = new Rectangle();
+  game.gameNetLogic.clientRoomManager = { getRoomById: () => ({ userIds: [2] }) };
+  const portal = {};
+  users.set(2, { isPlaying: () => true, portalSprite: portal });
+  let strokes = 0;
+  const ctx = { beginPath() {}, moveTo() {}, lineTo() {}, stroke() { strokes++; } };
+  for (const [dx, dy, expected] of [[0, 0, 0], [480, 320, 0], [481, 0, 1],
+    [-481, 0, 1], [0, 321, 1], [0, -321, 1]]) {
+    strokes = 0;
+    portal.x = ship.x + dx;
+    portal.y = ship.y + dy;
+    game.drawPointers(ctx, ship.getViewportRect());
+    assert.equal(strokes, expected);
   }
 });
