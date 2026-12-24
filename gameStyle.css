@@ -88,3 +88,20 @@ html,
 [hidden] {
     display: none !important;
 }
+.roomOptions {
+    color: #FCD385;
+    background: #3F1710;
+    border: 2px solid #C09760;
+    border-radius: 8px;
+}
+
+.roomOptions form, .roomOptions label {
+    display: grid;
+    gap: 0.6rem;
+}
+
+.roomOptions form { gap: 1.2rem; }
+.roomOptions h2 { margin: 0; }
+.roomOptions::backdrop { background: #0009; }
+#roomChatPanel { width: 140px; }
+#roomChatPanel input { box-sizing: border-box; width: 100%; }

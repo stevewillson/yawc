@@ -1,3 +1,4 @@
+import type { Server } from "./Server.ts";
 import { RoomStatus, type RoomStatusValue } from "./RoomStatus.ts";
 import { ServerUser } from "./ServerUser.ts";
 import { ServerRoom } from "./ServerRoom.ts";
@@ -8,12 +9,12 @@ export class ServerThread {
   // moving the TABLE_COUNTDOWN to the ServerRoomManager
   static TABLE_COUNTDOWN = 5;
   server;
-  user;
+  user: ServerUser | null;
   closed = false;
   socket;
   clientId;
 
-  constructor(server, socket) {
+  constructor(server: Server, socket: WebSocket) {
     this.server = server;
     this.socket = socket;
     this.clientId = crypto.randomUUID();
@@ -28,7 +29,9 @@ export class ServerThread {
 
   receiveLogin(packet: { username: string; clientVersion: number }) {
     if (this.user || this.closed) return;
-    const username = typeof packet.username === "string" ? packet.username.trim() : "";
+    const username = typeof packet.username === "string"
+      ? packet.username.trim()
+      : "";
     if (!username) return this.sendLoginFailed("Enter a username");
     if (packet.clientVersion !== 1.2) {
       return this.sendLoginFailed("Wrong client version, refresh the page");
@@ -56,24 +59,13 @@ export class ServerThread {
   }
 
   // receive a user state packet from a client
-  receiveUserState(packet) {
-    let userId = packet.userId;
-    let healthPercent = packet.healthPercent;
-    // let numPowerups = packet.numPowerups;
-    let powerups = [];
-    if (packet.powerups != undefined) {
-      powerups = packet.powerups;
-    }
-    let shipType = packet.shipType;
-    // let damagingUser = packet.strDamagedByUser;
-    // let damagingPowerup = packet.damagingPowerup;
-    // let lostHealth = packet.lostHealth;
-
-    // if this is the user and the ship type has changed,
-    // update the server's shipType
+  receiveUserState(
+    packet: { healthPercent: number; powerups?: unknown[]; shipType: number },
+  ) {
+    if (this.user?.roomId == null || this.user.slot == null) return;
+    const { healthPercent, shipType, powerups = [] } = packet;
     this.user.shipType = shipType;
 
-    // TODO - see why the broadcastUserState is not working
     this.server.broadcastUserState(
       this.user.roomId,
       this.user.userId,
@@ -84,18 +76,31 @@ export class ServerThread {
     );
   }
 
-  receiveUserDestroyed(packet) {
-    let killedBy = packet.killedBy;
+  receiveUserDestroyed(packet: { killedBy?: number | null }) {
+    if (this.user?.roomId == null || this.user.slot == null) return;
+    let killedBy = packet.killedBy ?? null;
 
     const room = this.server.roomManager.rooms.get(this.user.roomId);
 
-    if (!room || room.status !== RoomStatus.PLAYING || !this.user.isAlive) return;
+    if (!room || room.status !== RoomStatus.PLAYING || !this.user.isAlive) {
+      return;
+    }
     this.user.isAlive = false;
+    const killerId = killedBy == null ? null : room.userIds[killedBy];
+    if (
+      killedBy !== null && Number.isInteger(killedBy) && killerId &&
+      killerId !== this.user.userId
+    ) {
+      room.kills[killedBy]++;
+    } else {
+      killedBy = null;
+    }
     this.server.broadcastUserDestroyed(room.roomId, this.user.userId, killedBy);
     return this.server.roomManager.checkGameEnd(room);
   }
 
-  receiveUserEvent(packet) {
+  receiveUserEvent(packet: { eventString: string }) {
+    if (this.user?.roomId == null || this.user.slot == null) return;
     const eventString = packet.eventString;
 
     // may want to track some facts about the user here before sending
@@ -105,7 +110,8 @@ export class ServerThread {
   }
 
   // TODO - make sure that the message sent from the client is formatted properly
-  receiveChangeTeam(packet) {
+  receiveChangeTeam(packet: { teamId: number }) {
+    if (this.user?.roomId == null || this.user.slot == null) return;
     const teamId = packet.teamId;
     const room = this.server.roomManager.rooms.get(this.user.roomId);
     if (!room?.isTeamRoom || room.status !== RoomStatus.IDLE) return;
@@ -114,7 +120,10 @@ export class ServerThread {
     this.server.broadcastTeamChange(this.user.roomId, this.user.slot, teamId);
   }
 
-  receivePowerup(packet) {
+  receivePowerup(
+    packet: { powerupType: number; toUserId: string; upgradeLevel: number },
+  ) {
+    if (this.user?.roomId == null || this.user.slot == null) return;
     const powerupType = packet.powerupType;
     const toUserId = packet.toUserId;
     const upgradeLevel = packet.upgradeLevel;
@@ -127,7 +136,20 @@ export class ServerThread {
     );
   }
 
-  receiveCreateRoom(packet) {
+  receiveCreateRoom(
+    packet: {
+      isRanked: boolean;
+      hasPassword: boolean;
+      password: string;
+      isBigRoom: boolean;
+      allShips: boolean;
+      allPowerups: boolean;
+      isTeamRoom: boolean;
+      boardSize: number;
+      isBalancedRoom: boolean;
+    },
+  ) {
+    if (!this.user) return;
     let password = "";
 
     const isRanked = packet.isRanked;
@@ -140,9 +162,11 @@ export class ServerThread {
     const isBigRoom = packet.isBigRoom;
     const allShipsAllowed = packet.allShips;
     const allPowerupsAllowed = packet.allPowerups;
-    const isTeamRoom = packet.isTeamRoom;
-    const boardSize = packet.boardSize;
-    const isBalancedRoom = packet.isBalancedRoom;
+    const isTeamRoom = packet.isTeamRoom === true;
+    const boardSize = [1, 2, 3].includes(packet.boardSize)
+      ? packet.boardSize
+      : 3;
+    const isBalancedRoom = isTeamRoom && packet.isBalancedRoom === true;
 
     if (this.user.roomId != null) { // prevents spam clicking create room from doing anything
       return;
@@ -179,12 +203,16 @@ export class ServerThread {
     );
   }
 
-  receiveJoinRoom(packet) {
+  receiveJoinRoom(packet: { roomId: string; password: string }) {
+    if (!this.user) return;
     const roomId = packet.roomId;
     const password = packet.password;
     const room = this.server.roomManager.rooms.get(roomId);
     // check for undefined if there is no room with that id
-    if (room == undefined || room.isFull() || this.user.roomId != null || room.status !== RoomStatus.IDLE) {
+    if (
+      room == undefined || room.isFull() || this.user.roomId != null ||
+      room.status !== RoomStatus.IDLE
+    ) {
       // room doesn't exist, is full, or the user is already in the room
       return;
     }
@@ -212,6 +240,7 @@ export class ServerThread {
 
   // received a packet from the client to leave a room
   receiveLeaveRoom() {
+    if (this.user?.roomId == null || this.user.slot == null) return;
     // get the room from the user's Id
     const room = this.server.roomManager.rooms.get(this.user.roomId);
     if (!room) return;
@@ -225,12 +254,14 @@ export class ServerThread {
     return this.server.roomManager.checkGameEnd(room);
   }
 
-  receiveLobbyMessage(packet) {
+  receiveLobbyMessage(packet: { message: string }) {
+    if (!this.user) return;
     let message = packet.message;
     this.server.broadcastLobbyMessage(this.user.userId, message);
   }
 
-  receiveRoomMessage(packet) {
+  receiveRoomMessage(packet: { message: string }) {
+    if (this.user?.roomId == null || this.user.slot == null) return;
     let message = packet.message;
     if (this.user.roomId != null) {
       this.server.broadcastRoomMessage(
@@ -241,7 +272,8 @@ export class ServerThread {
     }
   }
 
-  receivePrivateMessage(packet) {
+  receivePrivateMessage(packet: { message: string; toUserId: string }) {
+    if (!this.user) return;
     let message = packet.message;
     const toUserId = packet.toUserId;
 
@@ -254,6 +286,7 @@ export class ServerThread {
 
   // client sent the 'startGame' packet from the room
   receiveStartGame(packet: { roomId: string }) {
+    if (!this.user) return;
     if (this.user.roomId !== packet.roomId) return;
     return this.server.roomManager.startGameTransition(packet.roomId);
   }
@@ -289,11 +322,17 @@ export class ServerThread {
     this.socket.send(JSON.stringify(packet));
   }
 
-  sendRoomStatusChange(roomId: string, status: RoomStatusValue, countdown: number | null) {
-    this.socket.send(JSON.stringify({ type: "roomStatusChange", roomId, status, countdown }));
+  sendRoomStatusChange(
+    roomId: string,
+    status: RoomStatusValue,
+    countdown: number | null,
+  ) {
+    this.socket.send(
+      JSON.stringify({ type: "roomStatusChange", roomId, status, countdown }),
+    );
   }
 
-  sendTeamChange(slot, teamId) {
+  sendTeamChange(slot: number, teamId: number) {
     // 	byte opcode = 80;
     // 	byte opcode2 = 121;
     const packet = {
@@ -305,6 +344,7 @@ export class ServerThread {
   }
 
   sendLoginSucceed() {
+    if (!this.user) return;
     const packet = {
       type: "loginSuccess",
       userId: this.user.userId,
@@ -321,7 +361,7 @@ export class ServerThread {
     this.socket.send(JSON.stringify(packet));
   }
 
-  sendUserInfo(user) {
+  sendUserInfo(user: ServerUser) {
     // byte opcode = 13;
     const packet = {
       type: "userInfo",
@@ -338,7 +378,11 @@ export class ServerThread {
   }
 
   teamSlots(room: ServerRoom) {
-    return room.userIds.map((id) => this.server.userManager.users.get(id)?.teamId ?? Team.NOTEAM);
+    return room.userIds.map((id) =>
+      id == null
+        ? Team.NOTEAM
+        : this.server.userManager.users.get(id)?.teamId ?? Team.NOTEAM
+    );
   }
 
   sendRoom(room: ServerRoom) {
@@ -358,7 +402,7 @@ export class ServerThread {
     });
   }
 
-  sendUserLogout(userId) {
+  sendUserLogout(userId: string) {
     // 	byte opcode = 14;
     const packet = {
       type: "logout",
@@ -367,19 +411,27 @@ export class ServerThread {
     this.socket.send(JSON.stringify(packet));
   }
 
-  sendGameStart(roomId) {
+  sendGameStart(roomId: string) {
     // 	byte opcode = 80;
     // 	byte opcode2 = 100;
 
+    const room = this.server.roomManager.rooms.get(roomId);
+    if (!room) return;
     const packet = {
       type: "startGame",
-      teams: this.teamSlots(this.server.roomManager.rooms.get(roomId)),
+      teams: this.teamSlots(room),
       roomId,
     };
     this.socket.send(JSON.stringify(packet));
   }
 
-  sendJoinRoom(roomId, userId, slot, shipType, teamId) {
+  sendJoinRoom(
+    roomId: string,
+    userId: string,
+    slot: number,
+    shipType: number,
+    teamId: number,
+  ) {
     const packet = {
       type: "joinRoom",
       roomId,
@@ -399,7 +451,7 @@ export class ServerThread {
     this.socket.send(JSON.stringify(packet));
   }
 
-  sendLeaveRoom(userId) {
+  sendLeaveRoom(userId: string) {
     // 	byte opcode = 65;
     const packet = {
       type: "leaveRoom",
@@ -408,30 +460,28 @@ export class ServerThread {
     this.socket.send(JSON.stringify(packet));
   }
 
-  sendRoomWins(room) {
-    let roomUsers: { slot: number; winCount: number }[] = [];
-    room.userIds.forEach((userId) => {
-      // resolve the userId to a user
-      const user = this.server.userManager.users.get(userId);
-      if (user != null) {
-        roomUsers.push({
-          slot: user.slot,
-          winCount: room.winCountOf(user.slot),
-        });
-      }
-    });
-
-    // 	byte opcode = 80;
-    // 	byte opcode2 = 120;
-    const packet = {
+  sendRoomWins(room: ServerRoom) {
+    const roomUsers = room.userIds.flatMap((id, slot) =>
+      id == null ? [] : [{
+        slot,
+        winCount: room.wins[slot],
+        killCount: room.kills[slot],
+      }]
+    );
+    this.socket.send(JSON.stringify({
       type: "roomWins",
-      numUsers: room.numUsers,
-      roomUsers: roomUsers,
-    };
-    this.socket.send(JSON.stringify(packet));
+      roomId: room.roomId,
+      numUsers: room.numUsers(),
+      roomUsers,
+    }));
   }
 
-  sendPowerup(powerupType, fromUserId, toUserId, b2) {
+  sendPowerup(
+    powerupType: number,
+    fromUserId: string,
+    toUserId: string,
+    b2: number,
+  ) {
     // 	byte opcode1 = 80;
     // 	byte opcode2 = 107;
     // send the powerup to the client
@@ -445,7 +495,13 @@ export class ServerThread {
     this.socket.send(JSON.stringify(packet));
   }
 
-  sendUserState(userId, slot, healthPercent, powerups, shipType) {
+  sendUserState(
+    userId: string,
+    slot: number,
+    healthPercent: number,
+    powerups: unknown[],
+    shipType: number,
+  ) {
     // 	byte opcode1 = 80;
     // 	byte opcode2 = 106;
 
@@ -468,7 +524,7 @@ export class ServerThread {
     this.socket.send(JSON.stringify(packet));
   }
 
-  sendUserEvent(eventString) {
+  sendUserEvent(eventString: string) {
     // 	byte opcode1 = 80;
     // 	byte opcode2 = 109;
     const packet = {
@@ -478,18 +534,23 @@ export class ServerThread {
     this.socket.send(JSON.stringify(packet));
   }
 
-  sendUserDestroyed(destroyedUserId, killerSlot) {
+  sendUserDestroyed(
+    destroyedUserId: string,
+    killerSlot: number | null,
+    killCount: number,
+  ) {
     // 	byte opcode1 = 80;
     // 	byte opcode2 = 110;
     const packet = {
       type: "userDestroyed",
       destroyedUserId,
       killerSlot,
+      killCount,
     };
     this.socket.send(JSON.stringify(packet));
   }
 
-  sendGameEnd(room) {
+  sendGameEnd(room: ServerRoom) {
     // 	byte opcode1 = 80;
     // 	byte opcode2 = room.isTeamRoom() ? (byte)112 : (byte)111;
     const packet = {
@@ -497,6 +558,7 @@ export class ServerThread {
       isTeamRoom: room.isTeamRoom,
       winnerSlot: room.winnerSlot,
       wins: room.wins,
+      kills: room.kills,
     };
     this.socket.send(JSON.stringify(packet));
   }

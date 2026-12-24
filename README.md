@@ -18,3 +18,24 @@ Below are screenshots from the game
 ![yawc intro screen](./readme_images/game_intro_screenshot.png)
 
 ![yawc gameplay](./readme_images/game_screenshot.png)
+
+## Regression tests
+
+Run the server type check and multiplayer tests from the repository root with Deno 2.
+
+```sh
+deno check server/main.ts
+deno test tests/*.mjs
+```
+
+The same test files also run under Node.js 24 with `node --test tests/*.mjs`.
+
+The browser test needs Deno, Python 3, Playwright and Chromium. It starts temporary HTTP and WebSocket servers on loopback ports and directs the test browsers to them. Set `DENO` to the executable path if Deno is outside your PATH.
+
+```sh
+python3 -m pip install playwright
+python3 -m playwright install chromium
+python3 tests/browser.py
+```
+
+The browser test runs two rounds, reports eliminations through the game socket, and checks animation callbacks, mouse input, health updates, kills and wins. A third player joins to check the scoreboard. The players then switch to a private eight-slot room to check team selection, board size, room chat and team victory.

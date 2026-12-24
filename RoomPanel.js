@@ -1,3 +1,4 @@
+import { ChatPanel } from "./ChatPanel.js";
 import { Game } from "./Game.js";
 
 // called PlayingPanel.java for wormhole
@@ -30,7 +31,8 @@ export class RoomPanel {
     roomPanelDiv.style["grid-template-columns"] = "1fr 2fr 1fr";
 
     leftDiv.appendChild(this.userAreaHtml());
-    // TODO add a roomChatPanel
+    this.roomChatPanel = new ChatPanel(this.gamePanel, true);
+    leftDiv.appendChild(this.roomChatPanel.toHtml());
 
     const gameCanvas = document.createElement("canvas");
     gameCanvas.id = "GameCanvas";
@@ -80,7 +82,7 @@ export class RoomPanel {
 
     const userArea = document.createElement("div");
     const usernameText = document.createElement("p");
-    usernameText.id = "loggedInUsername";
+    usernameText.id = "roomUsername";
     usernameText.innerText = `User: ${this.gamePanel.gameNetLogic.username}`;
     usernameText.className = "roomText";
 
@@ -120,6 +122,17 @@ export class RoomPanel {
     leaveRoomButton.onclick = () =>
       this.gamePanel.gameNetLogic.handleLeaveRoom();
 
+    const room = this.gamePanel.gameNetLogic.clientRoomManager.getRoomById(user.roomId);
+    if (room.isTeamRoom) {
+      const team = document.createElement("select");
+      team.setAttribute("aria-label", "Your team");
+      team.add(new Option("Gold Team", "1"));
+      team.add(new Option("Blue Team", "2"));
+      team.value = String(user.teamId);
+      team.onchange = () => this.gamePanel.gameNetLogic.network.changeTeams(Number(team.value));
+      this.teamSelect = team;
+      userArea.appendChild(team);
+    }
     userArea.appendChild(startGameButton);
     userArea.appendChild(toggleSoundButton);
     userArea.appendChild(instructionsButton);

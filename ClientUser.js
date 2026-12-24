@@ -72,6 +72,7 @@ export class ClientUser {
    * Join a room
    */
   joinRoom(roomId, slot, shipType, teamId) {
+    this.fullReset();
     this.teamId = teamId;
     this.isInARoom = true;
     this.roomId = roomId;
@@ -84,6 +85,7 @@ export class ClientUser {
    * Leave a room
    */
   leaveRoom() {
+    this.fullReset();
     this.teamId = 0;
     this.isInARoom = false;
     this.roomId = null;
@@ -148,7 +150,9 @@ export class ClientUser {
 
     this.healthPercent = 100;
     this.refresh = true;
-    this.color = "gray";
+    this.offsetCycle = 0;
+    this.oldHealth = 100;
+    this.resetPowerups();
     this.gameOver = false;
     if (this.portalSprite != null) {
       this.portalSprite.killSelf();

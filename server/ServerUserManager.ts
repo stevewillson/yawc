@@ -1,13 +1,15 @@
+import type { ServerUser } from "./ServerUser.ts";
+import type { Server } from "./Server.ts";
 export class ServerUserManager {
   server;
   users;
 
-  constructor(server) {
+  constructor(server: Server) {
     this.server = server;
-    this.users = new Map();
+    this.users = new Map<string, ServerUser>();
   }
 
-  usernameTaken(targetUsername) {
+  usernameTaken(targetUsername: string) {
     // get the usernames and then test
     // to determine whether the target usernames
     // is in those usernames
@@ -20,11 +22,11 @@ export class ServerUserManager {
     // return this.usernames.has(username);
   }
 
-  addUser(user) {
+  addUser(user: ServerUser) {
     this.users.set(user.userId, user);
   }
 
-  removeUser(user) {
+  removeUser(user: ServerUser) {
     // remove the user by the user's id
     this.users.delete(user.userId);
   }

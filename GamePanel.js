@@ -25,11 +25,15 @@ export class GamePanel {
     this.showLogin();
   }
 
+  closeRoom() {
+    this.roomPanel.game?.stop();
+    document.getElementById("roomPanelDiv")?.remove();
+    this.roomPanel = new RoomPanel(this);
+  }
+
   showLogin() {
     document.getElementById("lobbyPanelDiv")?.remove();
-    document.getElementById("roomPanelDiv")?.remove();
-    document.onkeydown = document.onkeyup = null;
-    this.roomPanel = new RoomPanel(this);
+    this.closeRoom();
     let loginPanelDiv = document.getElementById("loginPanelDiv");
     if (loginPanelDiv != undefined) {
       loginPanelDiv.hidden = false;
@@ -54,17 +58,8 @@ export class GamePanel {
     // hide the lobby and the room panel
 
     const loginPanelDiv = document.getElementById("loginPanelDiv");
-    const roomPanelDiv = document.getElementById("roomPanelDiv");
-
-    if (loginPanelDiv != undefined) {
-      loginPanelDiv.hidden = true;
-    }
-    if (roomPanelDiv != undefined) {
-      roomPanelDiv.hidden = true;
-      // remove so we don't error out when trying to redraw
-      // delete this.roomPanel.game;
-      // roomPanelDiv.remove();
-    }
+    this.closeRoom();
+    if (loginPanelDiv) loginPanelDiv.hidden = true;
 
     let lobbyPanelDiv = document.getElementById("lobbyPanelDiv");
 

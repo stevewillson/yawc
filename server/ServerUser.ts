@@ -1,17 +1,17 @@
 export class ServerUser {
   username;
-  slot;
+  slot: number | null;
   clientId;
   userId;
   teamId;
   rank;
   clan;
   shipType;
-  roomId;
+  roomId: string | null;
   icons;
   isAlive;
 
-  constructor(clientId, username) {
+  constructor(clientId: string, username: string) {
     this.username = username;
     this.icons = [];
     this.roomId = null;

@@ -1,3 +1,4 @@
+import type { Server } from "./Server.ts";
 import { Team } from "./Team.ts";
 import { RoomStatus } from "./RoomStatus.ts";
 import type { ServerRoom } from "./ServerRoom.ts";
@@ -8,7 +9,7 @@ export class ServerRoomManager {
   rooms = new Map<string, ServerRoom>();
   userManager;
 
-  constructor(server) {
+  constructor(server: Server) {
     this.server = server;
     this.userManager = server.userManager;
   }
@@ -22,7 +23,7 @@ export class ServerRoomManager {
     const room = this.rooms.get(roomId);
 
     if (
-      !room || room.isFull() || room.status !== RoomStatus.IDLE ||
+      !user || !room || room.isFull() || room.status !== RoomStatus.IDLE ||
       user.roomId != null
     ) {
       // ERROR, can't add the user to the room because there
@@ -49,13 +50,13 @@ export class ServerRoomManager {
     const user = this.userManager.users.get(userId);
     // get the room by the room Id
     const room = this.rooms.get(roomId);
-    if (!room) return;
+    if (!room || !user) return;
     room.removeUser(userId);
 
     user.roomId = null;
     user.slot = null;
-    user.shipType = null;
-    user.teamId = null;
+    user.shipType = 1;
+    user.teamId = Team.NOTEAM;
   }
 
   addRoom(room: ServerRoom) {
@@ -70,7 +71,9 @@ export class ServerRoomManager {
   players(room: ServerRoom) {
     return room.userIds
       .filter((id): id is string => id !== null)
-      .map((id) => this.userManager.users.get(id));
+      .map((id) => this.userManager.users.get(id)).filter((user) =>
+        user !== undefined
+      );
   }
 
   canStart(room: ServerRoom): boolean {
@@ -98,7 +101,7 @@ export class ServerRoomManager {
     room.winnerSlot = sides.values().next().value ?? -1;
     for (const user of players) {
       const side = room.isTeamRoom ? user.teamId : user.slot;
-      if (side === room.winnerSlot) room.wins[user.slot]++;
+      if (user.slot != null && side === room.winnerSlot) room.wins[user.slot]++;
     }
     this.server.broadcastGameEnd(room.roomId);
     this.server.broadcastRoomStatusChange(room.roomId, room.status, -1);

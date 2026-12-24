@@ -583,17 +583,9 @@ export class UserSprite extends Sprite {
     super.setCollided(collided);
     if (this.shouldRemoveSelf) {
       // the sprite was killed
-      if (collided.color != null) {
-        this.killedBy = this.game.room.getUser(
-          collided.slot,
-          // update to use the collided userId
-          this.game.room.getUserId(collided.slot),
-        );
-        this.killedBySlot = collided.slot;
-      }
-      if (this.killedBy != null && !this.killedBy == "") {
-        this.game.sendEvent("killed by " + this.killedBy);
-        this.game.killedBy = this.killedBySlot;
+      const killerSlot = collided.color != null ? collided.slot : null;
+      if (killerSlot != null) {
+        this.game.sendEvent("killed by " + this.game.room.getUser(killerSlot));
       }
       new ExplosionSprite(this.x, this.y, this.game, this.user.slot).addSelf();
       new ShrapnelSprite(
@@ -611,18 +603,14 @@ export class UserSprite extends Sprite {
         new ShrapnelSprite(x, y, this.game, 30, this.game.color, 50).addSelf();
       }
 
-      this.game.sendUserDestroyed(this.game.killedBy);
+      this.game.sendUserDestroyed(killerSlot);
       return;
     }
     if (health != this.health) {
       this.strDamagedByUser = null;
       if (collided.color != null && collided.sentByUser) {
         // set the username for the damaging user
-        let damagingUserId = this.game.room.getUserId(collided.slot);
-        this.strDamagedByUser = this.game.room.getUser(
-          collided.slot,
-          damagingUserId,
-        ).username;
+        this.strDamagedByUser = this.game.room.getUser(collided.slot);
         this.damagingPowerup = collided.powerupType;
         this.lostHealth = health - this.health;
 

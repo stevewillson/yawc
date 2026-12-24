@@ -136,8 +136,34 @@ export class LobbyPanel {
     createRoomOptionsButton.innerText = "Create Room Options";
     createRoomOptionsButton.className = "lobbyButton";
 
-    createRoomButtonsDiv.appendChild(createRoomButton);
-    createRoomButtonsDiv.appendChild(createRoomOptionsButton);
+    const dialog = document.createElement("dialog");
+    dialog.className = "roomOptions";
+    dialog.innerHTML = `
+      <form method="dialog">
+        <h2>Create a room</h2>
+        <label>Players <select name="players"><option>4</option><option>8</option></select></label>
+        <label>Board size <select name="size">
+          <option value="1">Small</option><option value="2">Medium</option>
+          <option value="3" selected>Large</option>
+        </select></label>
+        <label>Mode <select name="mode">
+          <option value="solo">Free for all</option><option value="teams">Teams</option>
+          <option value="balanced">Balanced teams</option>
+        </select></label>
+        <label>Room password (optional) <input name="password" type="password" autocomplete="new-password"></label>
+        <div><button value="create">Create</button> <button value="cancel">Cancel</button></div>
+      </form>`;
+    createRoomOptionsButton.onclick = () => dialog.showModal();
+    const form = dialog.querySelector("form");
+    form.onsubmit = (event) => {
+      if (event.submitter?.value !== "cancel") {
+        const {password, players, mode, size} = form.elements;
+        this.gameNetLogic.network.createRoom(password.value, false, players.value === "8",
+          mode.value !== "solo", Number(size.value), mode.value === "balanced");
+      }
+      form.reset();
+    };
+    createRoomButtonsDiv.append(createRoomButton, createRoomOptionsButton, dialog);
     return createRoomButtonsDiv;
   }
 

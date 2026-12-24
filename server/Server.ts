@@ -1,29 +1,27 @@
+import type { RoomStatusValue } from "./RoomStatus.ts";
 import { ServerThread } from "./ServerThread.ts";
 import { ServerUserManager } from "./ServerUserManager.ts";
 import { ServerRoomManager } from "./ServerRoomManager.ts";
 
 export class Server {
-  PORT;
   clients;
   userManager;
   roomManager;
 
-  constructor(serverPort = 6049) {
-    // change to a map, user the userId as the key and then the client
-    // as the value
-    this.clients = new Map();
+  constructor() {
+    this.clients = new Map<string, ServerThread>();
     this.userManager = new ServerUserManager(this);
     this.roomManager = new ServerRoomManager(this);
-    this.PORT = serverPort;
+  }
 
-    Deno.serve({
-      port: this.PORT,
-      hostname: "0.0.0.0",
+  listen(port = 6049, hostname = "0.0.0.0") {
+    return Deno.serve({
+      port,
+      hostname,
       handler: this.process.bind(this),
       onListen({ hostname, port }) {
         console.log(`Server started at http://${hostname}:${port}`);
       },
-      // TODO - implement onError
     });
   }
 
@@ -40,161 +38,134 @@ export class Server {
   }
 
   // send a message to all clients with the user's information
-  broadcastUser(userId) {
+  broadcastUser(userId: string) {
     const user = this.userManager.users.get(userId);
+    if (!user) return;
     // send the user info to all connected clients
     this.clients.values().forEach((client) => client.sendUserInfo(user));
   }
 
-  broadcastUserLogout(userId) {
+  broadcastUserLogout(userId: string) {
     this.clients.values().forEach((client) => client.sendUserLogout(userId));
   }
 
-  broadcastRoom(roomId) {
+  broadcastRoom(roomId: string) {
     const room = this.roomManager.rooms.get(roomId);
     if (!room) return;
     this.clients.values().forEach((client) => client.sendRoom(room));
   }
 
-  broadcastJoinRoom(roomId, userId, slot, shipType, teamId) {
+  broadcastJoinRoom(
+    roomId: string,
+    userId: string,
+    slot: number,
+    shipType: number,
+    teamId: number,
+  ) {
     this.clients.values().forEach((client) =>
       client.sendJoinRoom(roomId, userId, slot, shipType, teamId)
     );
   }
 
-  broadcastLeaveRoom(userId) {
+  broadcastLeaveRoom(userId: string) {
     this.clients.values().forEach((client) => client.sendLeaveRoom(userId));
   }
 
-  broadcastRoomStatusChange(roomId, status, countdown) {
+  broadcastRoomStatusChange(
+    roomId: string,
+    status: RoomStatusValue,
+    countdown: number | null,
+  ) {
     this.clients.values().forEach((client) =>
       client.sendRoomStatusChange(roomId, status, countdown)
     );
   }
 
-  // TODO - check that the client sends the correct information
-  broadcastTeamChange(roomId, slot, teamId) {
-    // only send to the users in the room
+  private roomClients(roomId: string) {
     const room = this.roomManager.rooms.get(roomId);
-    if (!room) return;
-    room.userIds.forEach((userId) => {
-      const user = this.userManager.users.get(userId);
-      if (user != null) {
-        const client = this.clients.get(user.clientId);
-        client.sendTeamChange(slot, teamId);
-      }
-    });
+    if (!room) return [];
+    return this.roomManager.players(room)
+      .map((user) => this.clients.get(user.clientId))
+      .filter((client) => client !== undefined);
   }
 
-  broadcastGameStart(roomId) {
-    const room = this.roomManager.rooms.get(roomId);
-    if (!room) return;
-
-    room.userIds.forEach((userId) => {
-      if (userId != null) {
-        const user = this.userManager.users.get(userId);
-        const client = this.clients.get(user.clientId);
-        client.sendGameStart(roomId);
-      }
-    });
+  broadcastTeamChange(roomId: string, slot: number, teamId: number) {
+    for (const client of this.roomClients(roomId)) {
+      client.sendTeamChange(slot, teamId);
+    }
   }
 
-  // b2 is set to 0
-  broadcastPowerup(roomId, powerupType, fromUserId, toUserId, b2) {
-    const room = this.roomManager.rooms.get(roomId);
-    if (!room) return;
-    room.userIds.forEach((userId) => {
-      if (userId != null) {
-        const user = this.userManager.users.get(userId);
-        const client = this.clients.get(user.clientId);
-        client.sendPowerup(powerupType, fromUserId, toUserId, b2);
-      }
-    });
+  broadcastGameStart(roomId: string) {
+    for (const client of this.roomClients(roomId)) client.sendGameStart(roomId);
+  }
+
+  broadcastPowerup(
+    roomId: string,
+    powerupType: number,
+    fromUserId: string,
+    toUserId: string,
+    b2: number,
+  ) {
+    for (const client of this.roomClients(roomId)) {
+      client.sendPowerup(powerupType, fromUserId, toUserId, b2);
+    }
   }
 
   broadcastUserState(
-    roomId,
-    userStateId,
-    // ,
-    slot,
-    healthPercent,
-    powerups,
-    shipType,
+    roomId: string,
+    userId: string,
+    slot: number,
+    healthPercent: number,
+    powerups: unknown[],
+    shipType: number,
+  ) {
+    for (const client of this.roomClients(roomId)) {
+      client.sendUserState(userId, slot, healthPercent, powerups, shipType);
+    }
+  }
+
+  broadcastUserEvent(roomId: string, eventString: string) {
+    for (const client of this.roomClients(roomId)) {
+      client.sendUserEvent(eventString);
+    }
+  }
+
+  broadcastUserDestroyed(
+    roomId: string,
+    destroyedUserId: string,
+    killerSlot: number | null,
   ) {
     const room = this.roomManager.rooms.get(roomId);
     if (!room) return;
-    room.userIds.forEach((userId) => {
-      if (userId != null) {
-        const user = this.userManager.users.get(userId);
-        const client = this.clients.get(user.clientId);
-        client.sendUserState(
-          userStateId,
-          slot,
-          healthPercent,
-          powerups,
-          shipType,
-        );
-      }
-    });
+    const count = killerSlot == null ? 0 : room.kills[killerSlot];
+    for (const client of this.roomClients(roomId)) {
+      client.sendUserDestroyed(destroyedUserId, killerSlot, count);
+    }
   }
 
-  broadcastUserEvent(roomId, eventString) {
+  broadcastGameEnd(roomId: string) {
     const room = this.roomManager.rooms.get(roomId);
     if (!room) return;
-    room.userIds.forEach((userId) => {
-      if (userId != null) {
-        const user = this.userManager.users.get(userId);
-        const client = this.clients.get(user.clientId);
-        client.sendUserEvent(eventString);
-      }
-    });
+    for (const client of this.roomClients(roomId)) client.sendGameEnd(room);
   }
 
-  broadcastUserDestroyed(roomId, destroyedUserId, killerSlot) {
-    const room = this.roomManager.rooms.get(roomId);
-    if (!room) return;
-    room.userIds.forEach((userId) => {
-      if (userId != null) {
-        const user = this.userManager.users.get(userId);
-        const client = this.clients.get(user.clientId);
-        client.sendUserDestroyed(destroyedUserId, killerSlot);
-      }
-    });
-  }
-
-  broadcastGameEnd(roomId) {
-    const room = this.roomManager.rooms.get(roomId);
-    if (!room) return;
-    room.userIds.forEach((userId) => {
-      if (userId != null) {
-        const user = this.userManager.users.get(userId);
-        const client = this.clients.get(user.clientId);
-        client.sendGameEnd(room);
-      }
-    });
-  }
-
-  broadcastLobbyMessage(fromUserId, message) {
+  broadcastLobbyMessage(fromUserId: string, message: string) {
     this.clients.values().forEach((client) => {
       client.sendLobbyMessage(fromUserId, message);
     });
   }
 
-  broadcastRoomMessage(roomId, fromUserId, message) {
-    const room = this.roomManager.rooms.get(roomId);
-    if (!room) return;
-    room.userIds.forEach((userId) => {
-      if (userId != null) {
-        const user = this.userManager.users.get(userId);
-        const client = this.clients.get(user.clientId);
-        client.sendRoomMessage(fromUserId, message);
-      }
-    });
+  broadcastRoomMessage(roomId: string, fromUserId: string, message: string) {
+    for (const client of this.roomClients(roomId)) {
+      client.sendRoomMessage(fromUserId, message);
+    }
   }
 
-  sendPrivateMessage(fromUserId, toUserId, message) {
+  sendPrivateMessage(fromUserId: string, toUserId: string, message: string) {
     this.clients.values().forEach((client) => {
-      if (client.user.userId == toUserId || client.user.userId == fromUserId) {
+      if (
+        client.user?.userId == toUserId || client.user?.userId == fromUserId
+      ) {
         client.sendPrivateMessage(fromUserId, toUserId, message);
       }
     });
