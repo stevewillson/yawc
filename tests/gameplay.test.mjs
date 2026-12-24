@@ -1,3 +1,4 @@
+import { SHIP_COUNT } from "../ShipType.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Game } from "../Game.js";
@@ -113,4 +114,48 @@ test("attack deadlines survive checks, renew independently and reset in place", 
   user.resetPowerups();
   assert.equal(user.timeoutAttacks(30000), false);
   rows.forEach((row, i) => assert.equal(row, user.powerupTimeouts[i]));
+});
+
+test("every ship draws its collision polygon without changing heading or bounds", () => {
+  const game = fixture();
+  game.gameNetLogic.clientUserManager.users.set(1, { slot: 0 });
+  game.drawTeamShape = () => {};
+  const points = [];
+  const ctx = {
+    beginPath() {}, closePath() {}, stroke() {}, translate() {}, strokeRect() {}, fillRect() {},
+    moveTo(x, y) { points.push([x, y]); },
+    lineTo(x, y) { points.push([x, y]); },
+  };
+  assert.equal(SHIP_COUNT, UserSprite.fighterData.length);
+  for (let type = 0; type < SHIP_COUNT; type++) {
+    const ship = new UserSprite(100, 100, type, game);
+    for (const turn of [0, 90, -43, 360]) {
+      ship.rotate(turn);
+      const hull = ship.getPolygon();
+      const bounds = { ...ship.getShapeRect() };
+      points.length = 0;
+      ship.drawSelf(ctx);
+      assert.equal(ship.getPolygon(), hull);
+      assert.deepEqual({ ...ship.getShapeRect() }, bounds);
+      assert.equal(points.length, hull.npoints);
+      const angle = ship.radAngle + Math.PI / 2;
+      for (const [i, [x, y]] of UserSprite.shipShapes[type].entries()) {
+        assert.deepEqual(points[i], [hull.xpoints[i], hull.ypoints[i]]);
+        assert.ok(Math.abs(points[i][0] - (x * Math.cos(angle) - y * Math.sin(angle))) < 1e-8);
+        assert.ok(Math.abs(points[i][1] - (x * Math.sin(angle) + y * Math.cos(angle))) < 1e-8);
+      }
+    }
+  }
+});
+
+test("invalid ship selections cannot index missing artwork", () => {
+  const user = new ClientUser({});
+  for (const shipType of [-1, 8, 10, 0.5, "1", null, undefined]) {
+    user.joinRoom("room", 0, shipType, 0);
+    assert.equal(user.shipType, 0);
+    user.readState({ shipType: 7 });
+    user.readState({ shipType });
+    assert.equal(user.shipType, 7);
+    assert.equal(new UserSprite(0, 0, shipType, fixture()).shipSelect, 0);
+  }
 });

@@ -8,6 +8,7 @@ function setup() {
   function connect() {
     const packets = [];
     const socket = {
+      readyState: WebSocket.OPEN,
       send(data) {
         packets.push(JSON.parse(data));
       },
@@ -107,4 +108,37 @@ test("eight-player rooms fill all slots, reject overflow and reuse an empty slot
   clients[8].send("joinRoom", packet);
   assert.equal(room.userIds[5], clients[8].packets[0].userId);
   assert.equal(clients[8].packets.at(-1).numUsers, 8);
+});
+
+test("failed sends and concurrent disconnects leave broadcasts intact", async () => {
+  const { server, connect } = setup();
+  const a = connect(), b = connect(), c = connect();
+  a.login("Ada");
+  b.login("Ben");
+  c.login("Cam");
+  a.socket.send = () => { throw new Error("peer closed"); };
+  b.socket.readyState = WebSocket.CLOSING;
+  b.socket.send = () => assert.fail("closing socket received data");
+  c.send("lobbyMessage", { message: "still here" });
+  a.socket.onerror();
+  b.socket.onclose();
+  await Promise.resolve();
+  assert.equal(server.clients.size, 1);
+  assert.equal(server.userManager.users.size, 1);
+  assert.equal(c.packets.filter(p => p.type === "logout").length, 2);
+  assert.equal(c.packets.find(p => p.type === "lobbyMessage").message, "still here");
+});
+
+test("an asynchronous socket error cleans up even without a close notification", async () => {
+  const { server, connect } = setup();
+  const a = connect();
+  a.login("Ada");
+  a.socket.close = () => { a.socket.readyState = WebSocket.CLOSED; };
+  a.socket.onerror();
+  await Promise.resolve();
+  assert.equal(server.clients.size, 0);
+  assert.equal(a.socket.readyState, WebSocket.CLOSED);
+  const retry = connect();
+  retry.login("Ada");
+  assert.equal(retry.packets[0].type, "loginSuccess");
 });

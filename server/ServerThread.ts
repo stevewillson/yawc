@@ -1,3 +1,4 @@
+import { isShipType } from "../ShipType.js";
 import type { Server } from "./Server.ts";
 import { RoomStatus, type RoomStatusValue } from "./RoomStatus.ts";
 import { ServerUser } from "./ServerUser.ts";
@@ -11,6 +12,7 @@ export class ServerThread {
   server;
   user: ServerUser | null;
   closed = false;
+  private disconnectPending = false;
   socket;
   clientId;
 
@@ -24,7 +26,33 @@ export class ServerThread {
     };
     socket.onmessage = (e) => this.processPackets(e.data);
     socket.onclose = () => this.handleUserDisconnect();
-    socket.onerror = (error) => console.error("ERROR:", error);
+    socket.onerror = () => this.scheduleDisconnect();
+  }
+
+  private scheduleDisconnect() {
+    if (this.closed || this.disconnectPending) return;
+    this.disconnectPending = true;
+    // Finish the current broadcast before room cleanup triggers more sends.
+    queueMicrotask(() => {
+      if (this.closed) return;
+      this.handleUserDisconnect();
+      if (this.socket.readyState < WebSocket.CLOSING) this.socket.close();
+    });
+  }
+
+  private sendPacket(packet: object) {
+    if (this.closed || this.disconnectPending) return;
+    if (this.socket.readyState !== WebSocket.OPEN) {
+      if (this.socket.readyState >= WebSocket.CLOSING) this.scheduleDisconnect();
+      return;
+    }
+    const data = JSON.stringify(packet);
+    try {
+      this.socket.send(data);
+    } catch {
+      // The peer can disappear between the readyState check and send.
+      this.scheduleDisconnect();
+    }
   }
 
   receiveLogin(packet: { username: string; clientVersion: number }) {
@@ -64,6 +92,7 @@ export class ServerThread {
   ) {
     if (this.user?.roomId == null || this.user.slot == null) return;
     const { healthPercent, shipType, powerups = [] } = packet;
+    if (!isShipType(shipType)) return;
     this.user.shipType = shipType;
 
     this.server.broadcastUserState(
@@ -303,7 +332,7 @@ export class ServerThread {
       fromUserId,
       message,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   sendRoomMessage(fromUserId: string, message: string) {
@@ -313,7 +342,7 @@ export class ServerThread {
       fromUserId,
       message,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   sendPrivateMessage(fromUserId: string, toUserId: string, message: string) {
@@ -324,7 +353,7 @@ export class ServerThread {
       toUserId,
       message,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   sendRoomStatusChange(
@@ -332,9 +361,7 @@ export class ServerThread {
     status: RoomStatusValue,
     countdown: number | null,
   ) {
-    this.socket.send(
-      JSON.stringify({ type: "roomStatusChange", roomId, status, countdown }),
-    );
+    this.sendPacket({ type: "roomStatusChange", roomId, status, countdown });
   }
 
   sendTeamChange(slot: number, teamId: number) {
@@ -345,7 +372,7 @@ export class ServerThread {
       slot,
       teamId,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   sendLoginSucceed() {
@@ -355,7 +382,7 @@ export class ServerThread {
       userId: this.user.userId,
       username: this.user.username,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   sendLoginFailed(errorMsg: string) {
@@ -363,7 +390,7 @@ export class ServerThread {
       type: "loginFailure",
       message: errorMsg,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   sendUserInfo(user: ServerUser) {
@@ -372,7 +399,7 @@ export class ServerThread {
       type: "userInfo",
       user,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   sendUsersInfo() {
@@ -392,10 +419,10 @@ export class ServerThread {
 
   sendRoom(room: ServerRoom) {
     const { password: _password, ...details } = room;
-    this.socket.send(JSON.stringify({
+    this.sendPacket({
       type: "roomInfo",
       room: { ...details, teams: this.teamSlots(room) },
-    }));
+    });
   }
 
   // send the current list of rooms
@@ -413,7 +440,7 @@ export class ServerThread {
       type: "logout",
       userId,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   sendGameStart(roomId: string) {
@@ -427,7 +454,7 @@ export class ServerThread {
       teams: this.teamSlots(room),
       roomId,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   sendJoinRoom(
@@ -445,7 +472,7 @@ export class ServerThread {
       shipType,
       teamId,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   sendIncorrectRoomPassword() {
@@ -453,7 +480,7 @@ export class ServerThread {
     const packet = {
       type: "incorrectRoomPassword",
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   sendLeaveRoom(userId: string) {
@@ -462,7 +489,7 @@ export class ServerThread {
       type: "leaveRoom",
       userId,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   sendRoomWins(room: ServerRoom) {
@@ -473,12 +500,12 @@ export class ServerThread {
         killCount: room.kills[slot],
       }]
     );
-    this.socket.send(JSON.stringify({
+    this.sendPacket({
       type: "roomWins",
       roomId: room.roomId,
       numUsers: room.numUsers(),
       roomUsers,
-    }));
+    });
   }
 
   sendPowerup(
@@ -497,7 +524,7 @@ export class ServerThread {
       toUserId,
       b2: b2,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   sendUserState(
@@ -526,7 +553,7 @@ export class ServerThread {
       powerups,
       shipType,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   sendUserEvent(eventString: string) {
@@ -536,7 +563,7 @@ export class ServerThread {
       type: "userEvent",
       eventString,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   sendUserDestroyed(
@@ -552,7 +579,7 @@ export class ServerThread {
       killerSlot,
       killCount,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   sendGameEnd(room: ServerRoom) {
@@ -565,11 +592,11 @@ export class ServerThread {
       wins: room.wins,
       kills: room.kills,
     };
-    this.socket.send(JSON.stringify(packet));
+    this.sendPacket(packet);
   }
 
   processPackets(packet: unknown) {
-    if (this.closed || typeof packet !== "string") return;
+    if (this.closed || this.disconnectPending || typeof packet !== "string") return;
     let packetJSON;
     try {
       packetJSON = JSON.parse(packet);

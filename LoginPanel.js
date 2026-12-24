@@ -1,3 +1,5 @@
+import { GameSettings } from "./GameSettings.js";
+
 export class LoginPanel {
   constructor(gamePanel) {
     this.gamePanel = gamePanel;
@@ -47,6 +49,20 @@ export class LoginPanel {
     this.status = document.createElement("div");
     this.status.setAttribute("role", "status");
     loginDiv.append(loginButton, this.status);
+    const settings = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Server settings";
+    const label = document.createElement("label");
+    label.textContent = "WebSocket address ";
+    this.address = document.createElement("input");
+    this.address.id = "serverAddress";
+    this.address.type = "url";
+    this.address.size = 38;
+    this.address.placeholder = GameSettings.socketUrl(window.location);
+    this.address.value = this.serverAddress ?? "";
+    label.appendChild(this.address);
+    settings.append(summary, label);
+    loginDiv.appendChild(settings);
     return loginDiv;
   }
 
@@ -54,6 +70,7 @@ export class LoginPanel {
     const name = this.username.value.trim();
     if (!name) return this.setStatus("Enter a username");
     this.setStatus("Connecting…", true);
-    this.gamePanel.gameNetLogic.login(name);
+    this.serverAddress = this.address.value.trim();
+    this.gamePanel.gameNetLogic.login(name, this.serverAddress);
   }
 }

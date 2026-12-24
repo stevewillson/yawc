@@ -19,6 +19,7 @@ function fixture(count, team = false, balanced = false) {
   const clients = Array.from({ length: count }, (_, i) => {
     const packets = [];
     const client = new ServerThread(server, {
+      readyState: WebSocket.OPEN,
       send: (data) => packets.push(JSON.parse(data)),
     });
     client.packets = packets;
@@ -242,4 +243,16 @@ test("Ghost Pud upgrades reach recipients and unsupported levels default to zero
     assert.equal(packet.type, "receivePowerup");
     assert.equal(packet.b2, expected);
   }
+});
+
+test("invalid ship IDs never reach other players or overwrite the last valid choice", () => {
+  const { clients: [a, b] } = fixture(2);
+  a.receiveUserState({ healthPercent: 100, shipType: 7 });
+  const count = b.packets.length;
+  assert.equal(b.packets.at(-1).shipType, 7);
+  for (const shipType of [-1, 8, 10, 1.5, "2", null, undefined]) {
+    a.receiveUserState({ healthPercent: 100, shipType });
+  }
+  assert.equal(a.user.shipType, 7);
+  assert.equal(b.packets.length, count);
 });

@@ -1,3 +1,4 @@
+import { isShipType } from "./ShipType.js";
 import { ClientRoomManager } from "./ClientRoomManager.js";
 import { SpriteColors } from "./SpriteColors.js";
 import { WHUtil } from "./WHUtil.js";
@@ -79,7 +80,7 @@ export class ClientUser {
     this.roomId = roomId;
     this.slot = slot;
     this.color = this.colors.colors[slot][0];
-    this.shipType = shipType;
+    this.shipType = isShipType(shipType) ? shipType : 0;
   }
 
   /**
@@ -306,10 +307,7 @@ export class ClientUser {
     for (let b = 0; b < this.numPowerups; b++) {
       this.powerups[b] = packet.powerups[b];
     }
-    this.shipType = packet.shipType;
-    if (this.shipType < 0 || this.shipType > 10) {
-      this.shipType = 0;
-    }
+    if (isShipType(packet.shipType)) this.shipType = packet.shipType;
   }
 
   isPlaying() {

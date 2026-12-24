@@ -23,6 +23,14 @@ Below are screenshots from the game
 
 From the repository root, run `deno run --allow-net --allow-read=./favicon.ico server/main.ts`. The server uses port 6049 and serves the icon at `/favicon.ico`. The web client also references the icon from its static site root.
 
+## Connecting a browser
+
+Serve the client files from the repository root with a static HTTP server. For example, run `python3 -m http.server 8000` on a trusted LAN and open `http://192.168.1.157:8000/` if that is the host's LAN address. The game server runs separately on port 6049.
+
+- HTTP pages default to `ws://<page-hostname>:6049/client/`.
+- HTTPS pages default to `wss://<page-host-and-port>/client/`. Configure the web server to proxy WebSocket upgrades at that path.
+- To use a different game server, expand **Server settings** on the login screen and enter a full address such as `ws://192.168.1.157:6049/client/`. HTTPS pages require `wss://`. Clear the field to restore the default.
+
 ## Regression tests
 
 Run the server type check and multiplayer tests from the repository root with Deno 2.
