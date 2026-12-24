@@ -1,0 +1,21 @@
+# Multiplayer client benchmarks
+
+Run `python3 tests/heavy.py` from the repository root with Python Playwright and Chromium installed. To compare revisions, run the same heavy.py and heavy.js files in both checkouts. The script serves files on loopback. It requires no game server.
+
+The benchmark measures individual client operations in headless Chromium. It does not measure network load or end-to-end frame rate. Each collision sample averages ten passes over seeded encounters with collision flags reset between passes. The rendering sample averages five frames with eight moving wormholes and a canvas readback. Five warmup batches precede 30 measured batches. The ring cache is warm during measurement.
+
+## Sample results
+
+Milliseconds per pass, median / 95th percentile of batch averages, measured on the same host against Phase 1 commit `dfa6088`. Timing varies by machine. Hit counts agreed across revisions.
+
+| Scene | Phase 1 | Phase 2 | Hits |
+| --- | ---: | ---: | ---: |
+| 120 enemies, 80 shots | 0.18 / 0.52 | 0.11 / 0.36 | 16 |
+| 400 enemies, 200 shots | 1.52 / 2.66 | 0.66 / 1.11 | 70 |
+| 400 enemies, 200 shots clustered | 0.97 / 1.20 | 0.31 / 0.38 | 195 |
+| 400 polygon enemies, 8 polygon targets | 0.12 / 0.24 | 0.04 / 0.13 | 4 |
+| 8 visible wormholes | 2.14 / 3.02 | 0.82 / 0.96 | — |
+
+The largest collision median used about 4% of a 16.67 ms frame. Keep the ordered pair traversal for now. Revisit spatial partitioning if larger matches or slower devices show significant frame pressure from collisions. A candidate index must preserve hit order and handle expanding radial attacks.
+
+Each wormhole lazily caches up to 20 ring images. Eight fully populated caches use about 17.9 MiB of raw RGBA pixels before browser overhead. Labels, team markers and outgoing effects remain dynamic.

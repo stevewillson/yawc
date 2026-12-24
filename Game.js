@@ -511,18 +511,17 @@ export class Game {
 
   // check for collisions between good/bad sprites
   doCollisions() {
-    this.badGuys.forEach((spriteA) => {
-      this.goodGuys.forEach((spriteB) => {
-        if (
-          !spriteA.hasCollided &&
-          !spriteB.hasCollided &&
-          spriteA.isCollision(spriteB)
-        ) {
-          spriteB.setCollided(spriteA);
-          spriteA.setCollided(spriteB);
-        }
-      });
-    });
+    for (const enemy of this.badGuys.values()) {
+      if (enemy.hasCollided) continue;
+      for (const friendly of this.goodGuys.values()) {
+        // Keep Map order and let special attacks such as nukes use their
+        // own collision rules. Piercing hits can leave the enemy active.
+        if (friendly.hasCollided || !enemy.isCollision(friendly)) continue;
+        friendly.setCollided(enemy);
+        enemy.setCollided(friendly);
+        if (enemy.hasCollided) break;
+      }
+    }
   }
 
   /**

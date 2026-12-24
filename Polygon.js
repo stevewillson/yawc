@@ -13,13 +13,29 @@ export class Polygon {
   }
 
   updateBounds() {
-    //calculate the bounds of the polygon
+    // Sprites move bounds into world coordinates. Keep the vertex extents
+    // in local coordinates so collision checks never have to move them back.
+    this.minX = Math.min(...this.xpoints);
+    this.minY = Math.min(...this.ypoints);
+    this.maxX = Math.max(...this.xpoints);
+    this.maxY = Math.max(...this.ypoints);
     this.bounds = new Rectangle(
-      Math.min(...this.xpoints),
-      Math.min(...this.ypoints),
-      Math.max(...this.xpoints) - Math.min(...this.xpoints),
-      Math.max(...this.ypoints) - Math.min(...this.ypoints),
+      this.minX, this.minY, this.maxX - this.minX, this.maxY - this.minY,
     );
+  }
+
+  // Reject the whole vertex loop only if every translated point is outside
+  // on the same axis. Points on the edge still count as contacts.
+  hasVertexInside(other, dx, dy) {
+    const bounds = other.bounds;
+    if (this.maxX + dx < bounds.x || this.minX + dx > bounds.x + bounds.width ||
+        this.maxY + dy < bounds.y || this.minY + dy > bounds.y + bounds.height) {
+      return false;
+    }
+    for (let i = 0; i < this.npoints; i++) {
+      if (other.contains(this.xpoints[i] + dx, this.ypoints[i] + dy)) return true;
+    }
+    return false;
   }
 
   addPoint(xval, yval) {

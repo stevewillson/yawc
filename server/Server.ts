@@ -28,6 +28,20 @@ export class Server {
   // process WebSocket requests and start a client connection
   process(req: Request) {
     if (req.headers.get("upgrade") != "websocket") {
+      if ((req.method === "GET" || req.method === "HEAD") &&
+        new URL(req.url).pathname === "/favicon.ico") {
+        // Resolve against this module so launching from server/ also works.
+        return Deno.readFile(new URL("../favicon.ico", import.meta.url)).then(
+          (icon) => new Response(req.method === "HEAD" ? null : icon, {
+            headers: {
+              "Content-Type": "image/x-icon",
+              "Content-Length": String(icon.length),
+              "Cache-Control": "public, max-age=86400",
+            },
+          }),
+          () => new Response(null, { status: 404 }),
+        );
+      }
       return new Response(null, { status: 501 });
     }
     const { socket: ws, response } = Deno.upgradeWebSocket(req);
