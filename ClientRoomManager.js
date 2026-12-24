@@ -112,7 +112,8 @@ export class ClientRoomManager {
 
       // update the room slot element
       const roomSlotElement = document.getElementById(`${roomId}-slot${slot}`);
-      roomSlotElement.innerHTML = user.username;
+      roomSlotElement.textContent = user.username;
+      roomSlotElement.style.backgroundColor = "#FFFF00";
 
       // loop through all of the userIds and set their userListPanel room value to the room index
       for (let i = 0; i < room.userIds.length; i++) {

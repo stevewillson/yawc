@@ -65,6 +65,8 @@ export class GameNetLogic {
   handleRoomStatusChange(roomId, status, countdown) {
     this.clientRoomManager.setRoomStatus(roomId, status, countdown);
 
+    const team = this.gamePanel.roomPanel?.teamSelect;
+    if (this.roomId === roomId && team) team.disabled = status !== RoomStatus.IDLE;
     switch (status) {
       case RoomStatus.IDLE:
       case RoomStatus.PLAYING: {
@@ -201,7 +203,6 @@ export class GameNetLogic {
       case "teamChange":
       case "userEvent":
       case "startGame":
-      case "tableWins":
       // user has received a powerup
       case "receivePowerup":
       case "userState":
@@ -209,6 +210,20 @@ export class GameNetLogic {
       case "gameEnd":
         this.gamePanel.roomPanel.game.handleGamePacket(packetJSON);
         break;
+
+      case "roomWins": {
+        if (packetJSON.roomId !== this.roomId) break;
+        const room = this.clientRoomManager.getRoomById(this.roomId);
+        for (const { slot, winCount, killCount } of packetJSON.roomUsers) {
+          const user = this.clientUserManager.users.get(room.getUserId(slot));
+          if (!user) continue;
+          user.wins = winCount;
+          user.kills = killCount;
+          user.refresh = true;
+        }
+        this.gamePanel.roomPanel.game.refreshAll = true;
+        break;
+      }
 
       case "joinRoom": {
         // case 102: {	// User joined a table
@@ -249,7 +264,7 @@ export class GameNetLogic {
           this.gamePanel.showRoom();
 
           // once a user joins a room, we do not need to reset the room
-          this.gamePanel.roomPanel.game.reset();
+          this.gamePanel.roomPanel.game.start();
 
           // clear the chat panel lines
           // playingPanel.getChatPanel().clearLines();
@@ -279,6 +294,16 @@ export class GameNetLogic {
       //                 this.disconnect((utf == null) ? "Logged out" : utf);
       //                 break;
       //             }
+
+      case "incorrectRoomPassword":
+        window.alert("Incorrect room password");
+        break;
+
+      case "roomMessage": {
+        const sender = this.clientUserManager.users.get(packetJSON.fromUserId);
+        if (sender) this.gamePanel.roomPanel.roomChatPanel?.append(sender.username, packetJSON.message);
+        break;
+      }
 
       case "lobbyMessage":
       case "privateMessage": {
@@ -624,7 +649,9 @@ export class GameNetLogic {
 
   handleJoinRoom(roomId) {
     // add the user to the room
-    this.network.joinRoom(roomId, "");
+    const room = this.clientRoomManager.getRoomById(roomId);
+    const password = room.isPrivate ? window.prompt("Room password") : "";
+    if (password !== null) this.network.joinRoom(roomId, password);
   }
 
   handleLeaveRoom() {

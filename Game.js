@@ -81,16 +81,38 @@ export class Game {
     this.powerupSound = new Audio("./sound/magic.mp3");
     this.thrustSound = new Audio("./sound/thrust.mp3");
 
-    // only use key handlers when the game is in focus?
-    // key press handlers
-    // TODO - may need to modify to allow for chatting while in game
-    document.onkeydown = (e) => { if (this.gameNetLogic.roomId) this.onkeydown(e); };
-    document.onkeyup = (e) => { if (this.gameNetLogic.roomId) this.onkeyup(e); };
+    this.tick = this.gameLoop.bind(this);
+    this.click = this.processClick.bind(this);
+    this.keyDown = this.onkeydown.bind(this);
+    this.keyUp = this.onkeyup.bind(this);
+    this.frame = null;
+  }
+
+  start() {
+    if (this.frame !== null) return;
+    this.reset();
+    this.canvas.addEventListener("mousedown", this.click);
+    document.addEventListener("keydown", this.keyDown);
+    document.addEventListener("keyup", this.keyUp);
+    this.frame = window.requestAnimationFrame(this.tick);
+  }
+
+  stop() {
+    if (this.frame !== null) window.cancelAnimationFrame(this.frame);
+    this.frame = null;
+    this.canvas?.removeEventListener("mousedown", this.click);
+    document.removeEventListener("keydown", this.keyDown);
+    document.removeEventListener("keyup", this.keyUp);
+    this.user.userSprite = null;
+    for (const id of this.room.userIds) {
+      const player = this.gameNetLogic.clientUserManager.users.get(id);
+      if (player) player.portalSprite = null;
+    }
   }
 
   onkeyup(e) {
     // console.log("key up " + e.code);
-    e.preventDefault();
+    if (!e.target.closest?.("input, select, textarea")) e.preventDefault();
 
     if (e.code === "ArrowRight") {
       this.input.right = false;
@@ -108,6 +130,7 @@ export class Game {
   }
 
   onkeydown(e) {
+    if (e.target.closest?.("input, select, textarea")) return;
     // console.log("key down " + e.code);
     e.preventDefault();
 
@@ -127,12 +150,6 @@ export class Game {
 
   prepareCanvas() {
     this.canvas = document.getElementById("GameCanvas");
-    this.canvas.addEventListener(
-      "mousedown",
-      this.processClick.bind(this),
-      false,
-    );
-
     this.userStatusCanvas = document.getElementById("UserStatusCanvas");
     this.otherStatusCanvas = document.getElementById("OtherStatusCanvas");
 
@@ -240,17 +257,10 @@ export class Game {
    * Reset the game
    */
   reset() {
+    for (const key of Object.keys(this.input)) this.input[key] = false;
+    this.singlePress = true;
     this.init();
-    // this.wins = 0;
-    // this.kills = 0;
-    // super.slot = 0;
-    this.color = this.colors.colors[0][0];
-    if (this.user.color != null) {
-      this.color = this.colors.colors[this.user.slot][0];
-    }
-    // for (let i = 0; i < this.userStates.length; ++i) {
-    // this.userStates[i].fullReset();
-    // }
+    this.color = this.colors.colors[this.user.slot][0];
     this.gameOver = false;
     this.gameOverCycle = 0;
 
@@ -328,8 +338,7 @@ export class Game {
     this.badGuys = new Map();
     this.goodGuys = new Map();
 
-    this.orbitDistance = 240;
-    let n;
+    this.orbitDistance = [0, 150, 240, 280][room.boardSize] ?? 280;
 
     // get the start time (in ms)
     this.startTime = window.performance.now();
@@ -339,33 +348,6 @@ export class Game {
     this.frames = 0;
 
     this.cycle = 0;
-
-    // set the orbitDistance based on the number of users
-    if (this.gameNetLogic.roomId != null) {
-      switch (room.boardSize) {
-        // setting local totalOpposingPlayingUsers to change the board size
-        case 1: {
-          n = 2;
-          this.orbitDistance = 150;
-          break;
-        }
-        case 2:
-        case 3:
-          n = 3;
-          this.orbitDistance = 240;
-          break;
-
-        default: {
-          n = 3.6;
-          this.orbitDistance = 280;
-          break;
-        }
-      }
-    }
-
-    // for (let i = 0; i < 60; i++) {
-    //   this.novaInfo[i][0] = 50;
-    // }
 
     // generate the stars
     this.initStars(70);
@@ -398,8 +380,6 @@ export class Game {
     new WallCrawlerSprite(0, 0, this, true).addSelf();
     new WallCrawlerSprite(0, 0, this, false).addSelf();
 
-    // start main game loop
-    window.requestAnimationFrame(this.gameLoop.bind(this));
   }
 
   /**
@@ -417,8 +397,7 @@ export class Game {
    */
   gameLoop(timeStamp) {
     // check if the gameNetLogic's roomId is null
-    if (this.gameNetLogic.roomId == null) {
-      // error! this should not be null
+    if (this.frame === null || this.gameNetLogic.roomId !== this.room.roomId) {
       return;
     }
 
@@ -491,7 +470,7 @@ export class Game {
 
     this.frames++;
 
-    window.requestAnimationFrame(this.gameLoop.bind(this));
+    this.frame = window.requestAnimationFrame(this.tick);
   }
 
   // add users to the room when someone joins the room
@@ -1341,7 +1320,11 @@ export class Game {
         const user = logic.clientUserManager.users.get(current?.userIds[gamePacket.slot]);
         if (!user) return;
         user.teamId = gamePacket.teamId;
-        if (user.userId === logic.userId) this.teamId = user.teamId;
+        if (user.userId === logic.userId) {
+          this.teamId = user.teamId;
+          const select = logic.gamePanel?.roomPanel?.teamSelect;
+          if (select) select.value = String(user.teamId);
+        }
         this.refreshAll = true;
         break;
       }
@@ -1354,9 +1337,14 @@ export class Game {
           this.gameNetLogic.roomId,
         );
 
+        // A background tab may still be displaying the previous round.
+        if (this.mode === "gameOver") this.reset();
         const users = this.gameNetLogic.clientUserManager.users;
         room.userIds.forEach((id, slot) => {
-          if (id != null && gamePacket.teams) users.get(id).teamId = gamePacket.teams[slot];
+          if (id == null) return;
+          const player = users.get(id);
+          player.reset();
+          if (gamePacket.teams) player.teamId = gamePacket.teams[slot];
         });
         this.teamId = users.get(this.gameNetLogic.userId).teamId;
         const opponents = room.userIds.filter((id) =>
@@ -1426,13 +1414,18 @@ export class Game {
         this.mode = "gameOver";
         this.gameOverCycle = 0;
 
-        // check if it is a team room
+        room.userIds.forEach((id, slot) => {
+          if (id == null) return;
+          const player = this.gameNetLogic.clientUserManager.users.get(id);
+          if (gamePacket.wins) player.wins = gamePacket.wins[slot];
+          if (gamePacket.kills) player.kills = gamePacket.kills[slot];
+          player.refresh = true;
+        });
         if (isTeamRoom) {
           this.winningUserString = ClientRoomManager.TEAM_NAMES[winnerSlot] + " WON";
           room.userIds.forEach((id, slot) => {
             if (id == null) return;
             const user = this.gameNetLogic.clientUserManager.users.get(id);
-            user.wins = gamePacket.wins[slot];
             user.gameOver = true;
           });
           this.refreshAll = true;
@@ -1448,7 +1441,7 @@ export class Game {
           } else {
             this.winningUserString = `${winningUser.username} WON`;
           }
-          winningUser.wins = gamePacket.wins?.[winnerSlot] ?? winningUser.wins + 1;
+          if (!gamePacket.wins) winningUser.wins++;
           winningUser.gameOver = true;
           this.refreshUserBar = true;
         }
@@ -1461,13 +1454,14 @@ export class Game {
           destroyedUserId,
         );
 
-        // now we get slots
-        const killerUserSlot = gamePacket.killerSlot;
-        const room = this.gameNetLogic.clientRoomManager.getRoomById(
-          this.gameNetLogic.roomId,
-        );
-        const killerUserId = room.getUser(killerUserSlot);
-
+        if (!destroyedUser || destroyedUser.gameOver) return;
+        const killerId = this.room.getUserId(gamePacket.killerSlot);
+        const killer = this.gameNetLogic.clientUserManager.users.get(killerId);
+        if (killer && killer !== destroyedUser) {
+          killer.kills = gamePacket.killCount ?? killer.kills + 1;
+          killer.refresh = true;
+        }
+        this.refreshUserBar = true;
         destroyedUser.gameOver = true;
         if (destroyedUserId == this.gameNetLogic.userId) {
           return;
@@ -1478,14 +1472,6 @@ export class Game {
         }
         destroyedUser.healthPercent = 0;
 
-        if (killerUserId == this.gameNetLogic.userId) {
-          const killerUser = this.gameNetLogic.clientUserManager.users.get(
-            killerUserId,
-          );
-          killerUser.kills++;
-        }
-
-        this.refreshUserBar = true;
         break;
       }
 

@@ -1,7 +1,7 @@
 import { RoomStatus, type RoomStatusValue } from "./RoomStatus.ts";
 
 export class ServerRoom {
-  roomId;
+  roomId: string;
   isRanked;
   isBigRoom;
   allShipsAllowed;
@@ -13,19 +13,20 @@ export class ServerRoom {
   status: RoomStatusValue;
   password;
   wins: number[];
+  kills: number[];
   userIds: (string | null)[];
   numSlots;
   winnerSlot = -1;
 
   constructor(
-    isRanked,
-    password,
-    isBigRoom,
-    allShipsAllowed,
-    allPowerupsAllowed,
-    isTeamRoom,
-    boardSize,
-    isBalancedRoom,
+    isRanked: boolean,
+    password: string,
+    isBigRoom: boolean,
+    allShipsAllowed: boolean,
+    allPowerupsAllowed: boolean,
+    isTeamRoom: boolean,
+    boardSize: number,
+    isBalancedRoom: boolean,
   ) {
     this.isRanked = isRanked;
     this.password = password;
@@ -43,6 +44,7 @@ export class ServerRoom {
     // store users by userid
     this.userIds = [];
     this.wins = [];
+    this.kills = Array(this.numSlots).fill(0);
 
     // initialize the slot to be "Open Slot"
     // initialize wins to be all 0's
@@ -56,23 +58,25 @@ export class ServerRoom {
     }
   }
 
-  addUser(userId) {
+  addUser(userId: string) {
     for (let i = 0; i < this.userIds.length; i++) {
       if (this.userIds[i] == null) {
         this.userIds[i] = userId;
         this.wins[i] = 0;
+        this.kills[i] = 0;
         return i;
       }
     }
     return -1;
   }
 
-  removeUser(userId) {
+  removeUser(userId: string) {
     // get the user by the userId
     for (let i = 0; i < this.numSlots; i++) {
       if (this.userIds[i] == userId) {
         this.userIds[i] = null;
         this.wins[i] = 0;
+        this.kills[i] = 0;
       }
     }
   }

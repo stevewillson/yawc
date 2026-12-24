@@ -1,8 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Server } from "../server/Server.ts";
-import { ServerUserManager } from "../server/ServerUserManager.ts";
-import { ServerRoomManager } from "../server/ServerRoomManager.ts";
 import { ServerThread } from "../server/ServerThread.ts";
 import { ServerRoom } from "../server/ServerRoom.ts";
 import { ServerUser } from "../server/ServerUser.ts";
@@ -12,10 +10,8 @@ import { GameNetLogic } from "../GameNetLogic.js";
 
 function fixture(count, team = false, balanced = false) {
   // Exercise the real broadcasts without opening a listening socket.
-  const server = Object.create(Server.prototype);
-  server.clients = new Map();
-  server.userManager = new ServerUserManager(server);
-  const manager = server.roomManager = new ServerRoomManager(server);
+  const server = new Server();
+  const manager = server.roomManager;
   const timers = [];
   manager.sleep = () => new Promise((resolve) => timers.push(resolve));
   const room = new ServerRoom(false, "", false, true, true, team, 1, balanced);
@@ -160,4 +156,65 @@ test("team result synchronizes the client scoreboard and winner label", async ()
   Game.prototype.handleGamePacket.call(game, result);
   assert.equal(game.winningUserString, "Gold Team WON");
   assert.deepEqual([...users.values()].map((user) => user.wins), [1, 1, 0]);
+});
+
+test("slot zero receives each kill once and late joiners get the complete scoreboard", async () => {
+  const { clients: [a, b, c], start, tick, room } = fixture(3);
+  await start();
+  b.receiveUserDestroyed({ killedBy: 0 });
+  b.receiveUserDestroyed({ killedBy: 0 });
+  c.receiveUserDestroyed({ killedBy: 0 });
+  assert.deepEqual(room.kills, [2, 0, 0, 0]);
+  assert.deepEqual(
+    a.packets.find((p) => p.type === "gameEnd").kills,
+    room.kills,
+  );
+  await tick();
+  c.receiveLeaveRoom();
+  c.receiveJoinRoom({ roomId: room.roomId, password: "" });
+  const scores = c.packets.at(-1);
+  assert.equal(scores.type, "roomWins");
+  assert.equal(scores.roomId, room.roomId);
+  assert.equal(scores.numUsers, 3);
+  assert.deepEqual(scores.roomUsers[0], { slot: 0, winCount: 1, killCount: 2 });
+  a.receiveLeaveRoom();
+  a.receiveJoinRoom({ roomId: room.roomId, password: "" });
+  assert.deepEqual(a.packets.at(-1).roomUsers[0], {
+    slot: 0,
+    winCount: 0,
+    killCount: 0,
+  });
+});
+
+test("environmental deaths, self eliminations and empty slots earn no kills", async () => {
+  for (const killedBy of [null, undefined, 0, 3, 10, -1]) {
+    const { clients: [a, b], start, room } = fixture(2);
+    await start();
+    a.receiveUserDestroyed({ killedBy });
+    assert.deepEqual(room.kills, [0, 0, 0, 0]);
+    assert.equal(
+      b.packets.find((p) => p.type === "userDestroyed").killerSlot,
+      null,
+    );
+    assert.equal(room.winnerSlot, 1);
+  }
+});
+
+test("a delayed room scoreboard cannot overwrite a different room", () => {
+  const logic = new GameNetLogic({ roomPanel: { game: {} } });
+  logic.roomId = "current";
+  logic.clientRoomManager.rooms.push({
+    roomId: "current",
+    getUserId: () => "player",
+  });
+  const user = { wins: 0, kills: 0 };
+  logic.clientUserManager.users.set("player", user);
+  const scores = {
+    type: "roomWins",
+    roomUsers: [{ slot: 0, winCount: 2, killCount: 5 }],
+  };
+  logic.processPackets(JSON.stringify({ ...scores, roomId: "old" }));
+  assert.deepEqual([user.wins, user.kills], [0, 0]);
+  logic.processPackets(JSON.stringify({ ...scores, roomId: "current" }));
+  assert.deepEqual([user.wins, user.kills], [2, 5]);
 });

@@ -1,25 +1,31 @@
 export class ChatPanel {
-  constructor(gamePanel) {
+  constructor(gamePanel, inRoom = false) {
+    this.inRoom = inRoom;
     this.logic = gamePanel.gameNetLogic;
   }
 
   toHtml() {
     const panel = document.createElement("div");
     panel.className = "lobbyPanel";
-    panel.id = "chatPanelDiv";
+    panel.id = this.inRoom ? "roomChatPanel" : "chatPanelDiv";
     this.area = document.createElement("div");
-    this.area.id = "chatArea";
+    this.area.id = this.inRoom ? "roomMessages" : "chatArea";
     this.area.className = "chatArea";
     this.area.setAttribute("role", "log");
     const input = document.createElement("input");
-    input.placeholder = "Message the lobby";
-    input.setAttribute("aria-label", "Lobby message");
+    input.placeholder = this.inRoom ? "Message the room" : "Message the lobby";
+    input.setAttribute(
+      "aria-label",
+      this.inRoom ? "Room message" : "Lobby message",
+    );
     input.maxLength = 500;
     input.onkeydown = (event) => {
       if (event.key !== "Enter" || event.isComposing) return;
       const message = input.value.trim();
       if (!message) return;
-      if (message === "/help") {
+      if (this.inRoom) {
+        this.logic.network.sendRoomMessage(this.logic.userId, message);
+      } else if (message === "/help") {
         this.append(
           "Help",
           "Press Enter to send a lobby message. Select a table to join a game.",
@@ -30,6 +36,7 @@ export class ChatPanel {
       input.value = "";
     };
     panel.append(this.area, input);
+    if (this.inRoom) return panel;
     this.append(
       "Welcome",
       "Select a table to join a game. Type /help for chat instructions.",

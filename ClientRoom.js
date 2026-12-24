@@ -6,15 +6,15 @@ export class ClientRoom {
     this.roomId = roomPacket.roomId;
     this.numSlots = roomPacket.numSlots;
 
-    this.isPrivate = undefined;
-    this.isRanked = undefined;
+    this.isPrivate = roomPacket.isPrivate;
+    this.isRanked = roomPacket.isRanked;
     this.isTeamRoom = roomPacket.isTeamRoom;
-    this.isBigRoom = undefined;
-    this.allShipsAllowed = undefined;
-    this.allPowerupsAllowed = undefined;
+    this.isBigRoom = roomPacket.isBigRoom;
+    this.allShipsAllowed = roomPacket.allShipsAllowed;
+    this.allPowerupsAllowed = roomPacket.allPowerupsAllowed;
     this.isBalancedRoom = roomPacket.isBalancedRoom;
 
-    this.boardSize = undefined;
+    this.boardSize = roomPacket.boardSize;
     this.text = undefined;
 
     this.countdown = undefined;
@@ -27,12 +27,9 @@ export class ClientRoom {
     for (let i = 0; i < this.userIds.length; i++) {
       if (this.userIds[i] != null) {
         const user = this.clientUserManager.users.get(roomPacket.userIds[i]);
-        // can't do this yet because the room instance is not created
-        // this.clientRoomManager.addUserToRoom(this.roomId, user.userId, i, 1, 0);
-        user.roomId = this.roomId;
-        user.slot = i;
-        user.shipType = 1;
-        user.teamId = roomPacket.teams?.[i] ?? 0;
+        user.joinRoom(this.roomId, i, 1, roomPacket.teams?.[i] ?? 0);
+        user.wins = roomPacket.wins?.[i] ?? 0;
+        user.kills = roomPacket.kills?.[i] ?? 0;
       }
     }
 
@@ -68,71 +65,20 @@ export class ClientRoom {
 
     const roomTable = document.createElement("table");
     roomTable.className = "roomElementTable";
-    const firstRow = roomTable.insertRow(0);
-    const firstElement = firstRow.insertCell(0);
-    const secondElement = firstRow.insertCell(1);
-    const thirdElement = firstRow.insertCell(2);
-
-    firstElement.appendChild(joinRoomButton);
-    // get the username from the userId
-    secondElement.innerHTML = this.clientUserManager.getUsername(
-      this.userIds[0],
-    );
-    secondElement.id = `${this.roomId}-slot0`;
-    if (secondElement.innerHTML != "Open Slot") {
-      secondElement.style.backgroundColor = "#FFFF00";
-    }
-
-    thirdElement.innerHTML = this.clientUserManager.getUsername(
-      this.userIds[1],
-    );
-
-    if (thirdElement.innerHTML != "Open Slot") {
-      thirdElement.style.backgroundColor = "#FFFF00";
-    }
-    thirdElement.id = `${this.roomId}-slot1`;
-
-    const secondRow = roomTable.insertRow(1);
-    const fourthElement = secondRow.insertCell(0);
-    const fifthElement = secondRow.insertCell(1);
-    const sixthElement = secondRow.insertCell(2);
-
-    if (this.numSlots == 4) {
-      fourthElement.innerHTML = "Large";
-      fifthElement.innerHTML = this.clientUserManager.getUsername(
-        this.userIds[2],
-      );
-
-      if (fifthElement.innerHTML != "Open Slot") {
-        fifthElement.style.backgroundColor = "#FFFF00";
+    const size = ["", "Small", "Medium", "Large"][this.boardSize] ?? "Large";
+    for (let slot = 0; slot < this.numSlots; slot += 2) {
+      const row = roomTable.insertRow();
+      const label = row.insertCell();
+      if (slot === 0) label.append(joinRoomButton);
+      if (slot === 2) label.textContent = [
+        size, this.isTeamRoom && "Teams", this.isPrivate && "Private",
+      ].filter(Boolean).join(" · ");
+      for (const index of [slot, slot + 1]) {
+        const cell = row.insertCell();
+        cell.id = this.roomId + "-slot" + index;
+        cell.textContent = this.clientUserManager.getUsername(this.userIds[index]);
+        if (this.userIds[index] != null) cell.style.backgroundColor = "#FFFF00";
       }
-
-      fifthElement.id = `${this.roomId}-slot2`;
-
-      sixthElement.innerHTML = this.clientUserManager.getUsername(
-        this.userIds[3],
-      );
-
-      if (sixthElement.innerHTML != "Open Slot") {
-        sixthElement.style.backgroundColor = "#FFFF00";
-      }
-
-      sixthElement.id = `${this.roomId}-slot3`;
-    } else {
-      // TODO - draw for rooms with 8 slots
-      const firstRow = document.createElement("tr");
-      const fourthElement = document.createElement("td");
-      const fifthElement = document.createElement("td");
-
-      fourthElement.innerHTML = this.clientUserManager.getUsername(
-        this.userIds[2],
-      );
-      fifthElement.innerHTML = this.clientUserManager.getUsername(
-        this.userIds[3],
-      );
-
-      firstRow.appendChild(fourthElement);
-      firstRow.appendChild(fifthElement);
     }
 
     roomElementDiv.appendChild(roomTable);
@@ -193,20 +139,11 @@ export class ClientRoom {
     return this.userIds[slot];
   }
 
-  getUser(slot, userId = null) {
-    if (slot > this.userIds.length) {
-      return "COMPUTER";
-    }
-
-    // if the userId is not specified, get the userId by the slot provided
-    if (userId == null) {
-      userId = this.getUserId(slot);
-    }
-
-    if (this.slot == this.getSlot(userId)) {
-      return "YOU";
-    }
-    return this.clientUserManager.users.get(userId).username;
+  getUser(slot) {
+    const id = this.getUserId(slot);
+    if (!id) return "COMPUTER";
+    if (id === this.clientRoomManager.gameNetLogic.userId) return "YOU";
+    return this.clientUserManager.users.get(id)?.username ?? "COMPUTER";
   }
 
   setStatus(status, countdown = this.countdown) {

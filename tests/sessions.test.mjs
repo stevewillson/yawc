@@ -1,15 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Server } from "../server/Server.ts";
-import { ServerUserManager } from "../server/ServerUserManager.ts";
-import { ServerRoomManager } from "../server/ServerRoomManager.ts";
 import { ServerThread } from "../server/ServerThread.ts";
 
 function setup() {
-  const server = Object.create(Server.prototype);
-  server.clients = new Map();
-  server.userManager = new ServerUserManager(server);
-  server.roomManager = new ServerRoomManager(server);
+  const server = new Server();
   function connect() {
     const packets = [];
     const socket = {
@@ -91,4 +86,25 @@ test("room listings omit the password and joining still checks it", () => {
   assert.equal(joins(), 1);
   b.send("joinRoom", { roomId: room.roomId, password: "test" });
   assert.equal(joins(), 2);
+});
+
+test("eight-player rooms fill all slots, reject overflow and reuse an empty slot", () => {
+  const { server, connect } = setup();
+  const clients = Array.from({ length: 9 }, (_, i) => {
+    const client = connect();
+    client.login("pilot" + i);
+    return client;
+  });
+  clients[0].send("createRoom", { isBigRoom: true, boardSize: 1 });
+  const [room] = server.roomManager.rooms.values();
+  const packet = { roomId: room.roomId, password: "" };
+  for (const client of clients.slice(1)) client.send("joinRoom", packet);
+  assert.equal(room.boardSize, 1);
+  assert.equal(room.numUsers(), 8);
+  assert.equal(room.userIds[7], clients[7].packets[0].userId);
+  assert.ok(!room.userIds.includes(clients[8].packets[0].userId));
+  clients[5].send("leaveRoom");
+  clients[8].send("joinRoom", packet);
+  assert.equal(room.userIds[5], clients[8].packets[0].userId);
+  assert.equal(clients[8].packets.at(-1).numUsers, 8);
 });
