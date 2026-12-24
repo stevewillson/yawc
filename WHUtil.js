@@ -1,6 +1,16 @@
 import { Polygon } from "./Polygon.js";
 
 export class WHUtil {
+  // Both sprite sheets live for the lifetime of the page. Resolve them on
+  // first use so importing game modules in headless tests needs no DOM.
+  static get smallPowerups() {
+    return this.smallSheet ??= document.getElementById("smallPowerupImages");
+  }
+
+  static get powerups() {
+    return this.fullSheet ??= document.getElementById("powerupImages");
+  }
+
   static DTOR = 0.017453292519943295;
   static RTOD = 57.29577951308232;
   static target = [

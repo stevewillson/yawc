@@ -68,9 +68,7 @@ export class PortalSprite extends Sprite {
     // draw the bullet powerups going into the portal
     for (let i = this.outgoingPowerups.length - 1; i >= 0; i--) {
       let bulletSprite = this.outgoingPowerups[i];
-      bulletSprite.setLocation(bulletSprite.x * 0.95, bulletSprite.y * 0.95);
-
-      const img = document.getElementById("smallPowerupImages");
+      const img = WHUtil.smallPowerups;
       const imgWidth = 21;
       const imgHeight = 17;
       let shiftedNumber = bulletSprite.powerupType - 6;
@@ -91,15 +89,17 @@ export class PortalSprite extends Sprite {
         imgWidth,
         imgHeight - 2,
       );
-
-      if (bulletSprite.spriteCycle++ > 9) {
-        this.outgoingPowerups.splice(i, 1);
-      }
     }
   }
 
   behave() {
     super.behave();
+    // Age outgoing effects on simulation ticks, including off-screen portals.
+    for (let i = this.outgoingPowerups.length - 1; i >= 0; i--) {
+      const bullet = this.outgoingPowerups[i];
+      bullet.setLocation(bullet.x * 0.95, bullet.y * 0.95);
+      if (++bullet.spriteCycle > 10) this.outgoingPowerups.splice(i, 1);
+    }
     this.setOrbit();
     if (this.shouldGenEnemy) {
       switch (WHUtil.randInt(5)) {
