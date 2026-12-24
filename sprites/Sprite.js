@@ -53,8 +53,8 @@ export class Sprite {
 
     this.useHealth = false;
 
-    // need to have a secure browser context to use this method
-    this.spriteId = crypto.randomUUID();
+    // Sprite IDs are local Map keys, including on plain HTTP LAN pages.
+    this.spriteId = Symbol("sprite");
   }
 
   drawSelf(context) {
