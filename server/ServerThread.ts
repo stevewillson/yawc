@@ -121,18 +121,23 @@ export class ServerThread {
   }
 
   receivePowerup(
-    packet: { powerupType: number; toUserId: string; upgradeLevel: number },
+    packet: { powerupType: number; toUserId: string; upgradeLevel?: number },
   ) {
     if (this.user?.roomId == null || this.user.slot == null) return;
     const powerupType = packet.powerupType;
     const toUserId = packet.toUserId;
-    const upgradeLevel = packet.upgradeLevel;
+    // Only Ghost Pud uses the upgrade as an additional enemy count.
+    const level = packet.upgradeLevel ?? 0;
+    const upgradeLevel = powerupType === 18 && Number.isInteger(level) &&
+        level >= 0 && level <= 2
+      ? level
+      : 0;
     this.server.broadcastPowerup(
       this.user.roomId,
       powerupType,
       this.user.userId,
       toUserId,
-      0,
+      upgradeLevel,
     );
   }
 

@@ -53,14 +53,20 @@ export class ClientRoomManager {
     }
   }
 
-  // TODO - when a user leaves a room and it is the last
-  // user in the room, then delete the room
   removeRoom(targetRoomId) {
-    // remove the room with id from the rooms
-
-    // TODO find a way to remove the room from the room storage without interrupting the loop
-    // add a shouldRemove flag?
-    this.rooms = this.rooms.filter((room) => room.roomId != targetRoomId);
+    const index = this.roomIndex(targetRoomId);
+    if (index < 0) return;
+    this.rooms.splice(index, 1);
+    // Display numbers follow the lobby order. Network IDs stay unchanged.
+    for (let i = index; i < this.rooms.length; i++) {
+      const room = this.rooms[i];
+      room.setRoomIndex(i);
+      for (const id of room.userIds) {
+        if (id == null) continue;
+        const cell = document.getElementById(id)?.cells[2];
+        if (cell) cell.textContent = String(i);
+      }
+    }
   }
 
   getRoomById(roomId) {
@@ -115,15 +121,8 @@ export class ClientRoomManager {
       roomSlotElement.textContent = user.username;
       roomSlotElement.style.backgroundColor = "#FFFF00";
 
-      // loop through all of the userIds and set their userListPanel room value to the room index
-      for (let i = 0; i < room.userIds.length; i++) {
-        if (room.userIds[i] != null) {
-          // get the room index
-          const roomIndex = this.roomIndex(roomId);
-          const userListPanelRow = document.getElementById(userId);
-          userListPanelRow.cells[2].innerHTML = roomIndex;
-        }
-      }
+      const row = document.getElementById(userId);
+      row.cells[2].textContent = String(this.roomIndex(roomId));
     }
   }
 

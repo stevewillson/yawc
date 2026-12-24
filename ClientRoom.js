@@ -39,6 +39,10 @@ export class ClientRoom {
     this.shouldRemove = false;
   }
 
+  setRoomIndex(index) {
+    this.joinRoomButton.textContent = "Join Room " + index;
+  }
+
   toHtml() {
     // specify how to represent the room as an HTML element
     // draw a 'join' button
@@ -50,11 +54,8 @@ export class ClientRoom {
     // table of either 2x3 or 2x5 to show the slots
     // get the room index
     const joinRoomButton = document.createElement("button");
-    joinRoomButton.innerText = `Join Room ${
-      this.clientRoomManager.roomIndex(
-        this.roomId,
-      )
-    }`;
+    this.joinRoomButton = joinRoomButton;
+    this.setRoomIndex(this.clientRoomManager.roomIndex(this.roomId));
     joinRoomButton.className = "joinRoomButton";
     joinRoomButton.onclick = () =>
       this.clientRoomManager.gameNetLogic.handleJoinRoom(this.roomId);

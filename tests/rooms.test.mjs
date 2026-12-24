@@ -218,3 +218,28 @@ test("a delayed room scoreboard cannot overwrite a different room", () => {
   logic.processPackets(JSON.stringify({ ...scores, roomId: "current" }));
   assert.deepEqual([user.wins, user.kills], [2, 5]);
 });
+
+test("Ghost Pud upgrades reach recipients and unsupported levels default to zero", async () => {
+  const { clients: [sender, recipient], start } = fixture(2);
+  await start();
+  for (
+    const [powerupType, upgradeLevel, expected] of [
+      [18, 2, 2],
+      [18, 1, 1],
+      [18, undefined, 0],
+      [18, -1, 0],
+      [18, 3, 0],
+      [18, 1.5, 0],
+      [14, 2, 0],
+    ]
+  ) {
+    sender.receivePowerup({
+      powerupType,
+      upgradeLevel,
+      toUserId: recipient.user.userId,
+    });
+    const packet = recipient.packets.at(-1);
+    assert.equal(packet.type, "receivePowerup");
+    assert.equal(packet.b2, expected);
+  }
+});
