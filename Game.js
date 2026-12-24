@@ -315,7 +315,7 @@ export class Game {
     this.incomingCycle = 0;
     this.incomingIconCycle = 0;
     this.incomingWhoStack = [];
-    this.fromUserId = 0;
+    this.incomingSlot = null;
     this.currentShade = 0;
     this.incomingTypeStack = [];
     this.incomingIconIndex = 0;
@@ -647,16 +647,9 @@ export class Game {
         this.incomingCycle--;
         context.font = "40px helvetica";
 
-        let fromSlot = room.getSlot(this.fromUserId);
-        // the fromUserId may be a slot number
-        // after the lookup it will be null, just use that slot number
-        if (fromSlot == null) {
-          fromSlot = this.fromUserId;
-        }
-
         context.textAlign = "center";
         context.strokeStyle =
-          this.colors.colors[fromSlot][this.currentShade++ % 20];
+          this.colors.colors[this.incomingSlot]?.[this.currentShade++ % 20] ?? "white";
         context.strokeText("I N C O M I N G", this.board.width / 2, 200);
         if (this.incomingNukeCycle > 0) {
           this.incomingNukeCycle--;
@@ -1273,9 +1266,8 @@ export class Game {
     this.incomingCycle = 40;
     this.incomingIconCycle = 160;
     this.incomingWhoStack[this.incomingIconIndex] = fromUserId;
-    // check if the fromUserId is a slot number
-
-    this.fromUserId = fromUserId;
+    // The sender can leave while the banner is still visible.
+    this.incomingSlot = portalSprite.slot;
     this.currentShade = 0;
     this.incomingTypeStack[this.incomingIconIndex] = powerupType;
     this.incomingIconIndex = Math.min(29, this.incomingIconIndex + 1);
@@ -1479,8 +1471,7 @@ export class Game {
         const powerupType = gamePacket.powerupType;
         const fromUserId = gamePacket.fromUserId;
         const toUserId = gamePacket.toUserId;
-        // b2 is always set to 0
-        const byte9 = gamePacket.b2;
+        const upgradeLevel = gamePacket.b2 ?? 0;
 
         // check that the game is not over for now
         if (this.gameOver) {
@@ -1503,10 +1494,10 @@ export class Game {
         );
 
         this.addIncomingPowerup(
-          fromUser.portalSprite,
+          fromUser?.portalSprite,
           powerupType,
           fromUserId,
-          byte9,
+          upgradeLevel,
         );
         break;
       }

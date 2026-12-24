@@ -114,9 +114,28 @@ def exercise(browser, url, port):
     c.wait_for_function("""window.game && game.gameNetLogic.clientUserManager.users
         .get(game.room.userIds[0]).wins === 2""")
     assert c.evaluate("game.gameNetLogic.clientUserManager.users.get(game.room.userIds[0]).kills") == 2
+    # The sender leaves before the incoming banner expires.
+    start(a, b, c)
+    c.evaluate("game.usePowerup(18, 2, game.room.userIds[0])")
+    a.wait_for_function("game.incomingCycle > 0")
+    assert a.evaluate("""Array.from(game.gameNetLogic.clientUserManager.users
+        .get(game.room.userIds[2]).portalSprite.powerupMap.values())[0].upgrade""") == 2
     leave(c)
+    a.wait_for_function("game.room.userIds[2] === null")
+    assert a.evaluate("game.incomingCycle > 0")
+    a.wait_for_function("game.incomingCycle === 0")
+    assert a.evaluate("game.mode === 'playing'")
+
+    # Removing room zero must renumber both the join button and Cam's row.
+    c.get_by_text("Create Room", exact=True).click()
+    c.wait_for_selector("#GameCanvas")
     leave(b)
+    b.get_by_text("Join Room 1", exact=True).wait_for()
     leave(a)
+    b.wait_for_function("document.querySelectorAll('.joinRoomButton').length === 1")
+    assert b.locator(".joinRoomButton").inner_text() == "Join Room 0"
+    assert b.locator(".userElementRow", has_text="Cam").locator("td").nth(2).inner_text() == "0"
+    leave(c)
     a.wait_for_selector(".joinRoomButton", state="detached")
     a.get_by_text("Create Room Options", exact=True).click()
     a.select_option('[name="players"]', "8")
