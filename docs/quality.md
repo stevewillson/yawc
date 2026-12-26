@@ -6,9 +6,15 @@ Start with the [repository guidance](../AGENTS.md). For a bug, capture a reprodu
 
 Use Deno 2, Node 24 and Python 3.12 to match [Game regressions](../.github/workflows/regression.yml). The [README](../README.md#tests-and-benchmarks) lists setup and test commands. Set `PLAYWRIGHT_BUNDLED=1` to use Playwright's installed Chromium even when a system Chromium is available.
 
-The `test` job checks formatting, server types, both unit test runners, multiplayer teardown and browser behavior. On pull requests it also checks dependency changes for high and critical vulnerabilities. CI fails on benchmark errors, missing baseline scenarios or changed hit counts. Median and p95 timing changes are advisory. Run `python3 tests/test_heavy.py` to check the comparison logic. Download the `combat-benchmark` artifact within 30 days and follow the [comparison guide](../tests/heavy.md).
+The `test` job checks formatting, server types, both unit test runners, multiplayer teardown and browser behavior. CI fails on benchmark errors, missing baseline scenarios or changed hit counts. Median and p95 timing changes are advisory. Run `python3 tests/test_heavy.py` to check the comparison logic. Download the `combat-benchmark` artifact within 30 days and follow the [comparison guide](../tests/heavy.md).
 
 The browser suite counts game callbacks between independent animation frame markers. Each player must make more than ten callbacks per tested rematch. Equal browser timestamps alone cannot establish duplicate work. The [probe regression](../tests/frame-probe.test.mjs) exercises both equal timestamps across frames and multiple calls within a frame.
+
+## Pull request dependency review
+
+The separate `dependency-review` job runs in parallel with `test`. It skips the GitHub API for changes limited to known source, test, documentation and asset files. Changes to manifests, lockfiles, workflows and unfamiliar file types trigger review, including deletions and renames. High and critical vulnerability findings fail the review. An API error also fails that job while game tests and benchmarks continue.
+
+Enable **Dependency graph** in [repository security settings](https://github.com/stevewillson/yawc/settings/security_analysis). For a 403, also check the workflow token's `contents: read` permission and API rate limits. After correcting access, rerun failed jobs in Actions. A successful push run alone does not verify pull request dependency review.
 
 ## Multiplayer endurance
 
@@ -24,9 +30,9 @@ The regular job requests 10 seconds. A separate 30-minute job runs Mondays at 05
 
 ## Enabling main protection
 
-The [ruleset](../.github/main-ruleset.json) is a proposed GitHub configuration. Checking in the file alone has no effect. It requires a pull request, resolved review threads and an up-to-date branch with a passing GitHub Actions `test` check. It blocks deletion and force pushes. Zero required approvals allows a solo maintainer to merge after checks pass.
+The [ruleset](../.github/main-ruleset.json) is a proposed GitHub configuration. Checking in the file alone has no effect. It requires a pull request, resolved review threads and an up-to-date branch with passing GitHub Actions checks for `test` and `dependency-review`. It blocks deletion and force pushes. Zero required approvals allows a solo maintainer to merge after checks pass.
 
-Use an authenticated GitHub CLI with repository Administration write permission. First check existing rulesets and confirm the workflow still reports a check named `test`.
+Use an authenticated GitHub CLI with repository Administration write permission. First check existing rulesets and confirm a pull request reports both checks.
 
 ```sh
 gh api repos/stevewillson/yawc/rulesets --jq '.[] | [.id, .name, .enforcement]'
