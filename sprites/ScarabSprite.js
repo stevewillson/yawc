@@ -111,7 +111,7 @@ export class ScarabSprite extends Sprite {
     if (this.gotPowerup) {
       this.storedSprite.setLocation(this.x, this.y);
       if (this.portalSprite.shouldRemoveSelf) {
-        this.killSelf(10, 5);
+        this.killSelf();
         return;
       }
       this.realTrack(this.portalSprite.x, this.portalSprite.y, false);
@@ -122,7 +122,7 @@ export class ScarabSprite extends Sprite {
           this.portalSprite.user.userId,
           0,
         );
-        this.killSelf(5, 5);
+        this.killSelf();
       }
     } else {
       // Recheck ownership every tick. Another Scarab can claim the same

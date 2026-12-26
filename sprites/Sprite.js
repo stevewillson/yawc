@@ -2,6 +2,8 @@ import { Rectangle } from "../Rectangle.js";
 import { WHUtil } from "../WHUtil.js";
 
 export class Sprite {
+  static COMPUTER_PALETTE = 8;
+
   constructor(x, y, game) {
     /** @type {number} horizontal location */
     this.x = x;
@@ -12,8 +14,10 @@ export class Sprite {
     /** @type {Object<Game>} instance of the game */
     this.game = game;
 
-    /** @type {number} slot for the sprite, defaults to 8 */
-    this.slot = 8;
+    // A sprite keeps its palette even after the player leaves. A null owner
+    // identifies computer or environmental damage, never a player slot.
+    this.slot = Sprite.COMPUTER_PALETTE;
+    this.ownerId = null;
 
     /** @type {color} set the color based off of the slot */
     this.color = this.game.colors.colors[this.slot][0];
@@ -227,20 +231,22 @@ export class Sprite {
     }
   }
 
-  /**
-   * Set the user's color by the slot that the user is in
-   * @param {uuid} userId
-   */
   setUser(userId) {
     const user = this.game.gameNetLogic.clientUserManager.users.get(userId);
-    // if the user is null, use the userId as the slot number
-    if (user != null) {
-      this.slot = user.slot;
-      this.color = this.game.colors.colors[user.slot][0];
-    } else {
-      this.slot = userId;
-      this.color = this.game.colors.colors[this.slot][0];
-    }
+    this.ownerId = user?.slot == null ? null : userId;
+    this.slot = user?.slot ?? Sprite.COMPUTER_PALETTE;
+    this.color = this.game.colors.colors[this.slot][0];
+  }
+
+  inheritOwner(source) {
+    this.ownerId = source.ownerId;
+    this.slot = source.slot;
+  }
+
+  // Convert the stable identity back into a wire slot only at impact time.
+  attackerSlot() {
+    if (this.ownerId == null || this.ownerId === this.game.gameNetLogic.userId) return null;
+    return this.game.room.userIds[this.slot] === this.ownerId ? this.slot : null;
   }
 
   /**
@@ -318,25 +324,9 @@ export class Sprite {
     }
   }
 
-  /**
-   * Set to kill a sprite
-   * TODO - refactor to move the ExplosionSprite and
-   * ParticleSprite to another location
-   * @param {*} particles
-   * @param {*} maxVelocity
-   */
-  killSelf(particles, maxVelocity) {
+  // Effects belong to the collision handler. Removal is deferred until traversal ends.
+  killSelf() {
     this.shouldRemoveSelf = true;
-    // let explosionSprite = new ExplosionSprite(
-    //   this.x, this.y,
-    //   this.game,
-    //   this.slot
-    // );
-    // explosionSprite.addSelf();
-    if (particles > 0) {
-      // let particleSprite = new ParticleSprite(this.x, this.y, this.game, paramInt1, paramInt2);
-      // particleSprite.addSelf();
-    }
   }
 
   // used to set up the global bounds for the map - consider moving this to the game constructor

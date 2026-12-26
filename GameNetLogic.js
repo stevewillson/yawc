@@ -1,3 +1,5 @@
+import { isShipType } from "./ShipType.js";
+import { parsePacket } from "./Protocol.js";
 import { RoomStatus } from "./RoomStatus.js";
 import { ClientRoomManager } from "./ClientRoomManager.js";
 import { ClientUserManager } from "./ClientUserManager.js";
@@ -63,7 +65,7 @@ export class GameNetLogic {
   }
 
   handleRoomStatusChange(roomId, status, countdown) {
-    this.clientRoomManager.setRoomStatus(roomId, status, countdown);
+    if (!this.clientRoomManager.setRoomStatus(roomId, status, countdown)) return;
 
     const team = this.gamePanel.roomPanel?.teamSelect;
     if (this.roomId === roomId && team) team.disabled = status !== RoomStatus.IDLE;
@@ -111,28 +113,24 @@ export class GameNetLogic {
   }
 
   processPackets(packet) {
-    const packetJSON = JSON.parse(packet);
-
-    let type = packetJSON.type;
+    const packetJSON = parsePacket(packet);
+    if (!packetJSON) return;
+    const type = packetJSON.type;
     switch (type) {
-      case 0: {
-        let connectionStatusMsg = dataInputStream.readUTF();
-        this.disconnect(connectionStatusMsg);
-        break;
-      }
-
       case "loginFailure": {
         this.logout(packetJSON.message);
         break;
       }
 
       case "loginSuccess": {
+        if (typeof packetJSON.userId !== "string" || !packetJSON.userId ||
+            typeof packetJSON.username !== "string" || this.userId != null) break;
         this.finishLogin(packetJSON.userId, packetJSON.username);
         break;
       }
 
       case "logout": {
-        // remove the user from the clientusermanager
+        if (!this.clientUserManager.users.has(packetJSON.userId)) break;
         this.clientUserManager.removeUser(packetJSON.userId);
         // also remove the user from the rooms that the user is in
         break;
@@ -145,13 +143,10 @@ export class GameNetLogic {
       }
 
       case "userInfo": {
-        // TODO - check if the user already exists on the client
-        // by userId, if yes then update the user's info
-        // do not add a new user
-        if (
-          this.clientUserManager.users.get(packetJSON.user.userId) != undefined
-        ) {
-          // the user already exists, update the userInfo
+        const user = packetJSON.user;
+        if (!user || typeof user.userId !== "string" || !user.userId ||
+            typeof user.username !== "string") break;
+        if (this.clientUserManager.users.has(user.userId)) {
           this.clientUserManager.updateUser(packetJSON.user);
         } else {
           // add the user now with the client user manager
@@ -165,6 +160,7 @@ export class GameNetLogic {
 
         // get the user and the roomId before the user is removed from the room
         const user = this.clientUserManager.users.get(userId);
+        if (user?.roomId == null) break;
         const roomId = user.roomId;
 
         // first show the lobby so errors don't
@@ -175,9 +171,6 @@ export class GameNetLogic {
         }
 
         this.clientRoomManager.removeUserFromRoom(userId);
-
-        // also update the room from the user
-        this.clientUserManager.removeUserFromRoom(userId);
 
         // another user has left the room that this user is in
         if (roomId == this.roomId && userId != this.userId) {
@@ -199,21 +192,34 @@ export class GameNetLogic {
         break;
       }
 
-      // below have an opcode of 80 - they should go to the "handleGamePacket" routine
+      case "startGame": {
+        const game = this.gamePanel.roomPanel?.game;
+        if (game && this.roomId != null && packetJSON.roomId === this.roomId &&
+            game.room.status === RoomStatus.PLAYING && game.mode !== "playing") {
+          game.handleGamePacket(packetJSON);
+        }
+        break;
+      }
+
       case "teamChange":
       case "userEvent":
-      case "startGame":
-      // user has received a powerup
       case "receivePowerup":
       case "userState":
       case "userDestroyed":
       case "gameEnd":
-        this.gamePanel.roomPanel.game.handleGamePacket(packetJSON);
+        if (this.roomId != null) this.gamePanel.roomPanel?.game?.handleGamePacket(packetJSON);
         break;
 
       case "roomWins": {
-        if (packetJSON.roomId !== this.roomId) break;
+        if (packetJSON.roomId !== this.roomId || !Array.isArray(packetJSON.roomUsers)) break;
         const room = this.clientRoomManager.getRoomById(this.roomId);
+        if (!room || packetJSON.roomUsers.some(entry =>
+          !Number.isInteger(entry?.slot) || entry.slot < 0 || room.getUserId(entry.slot) == null ||
+          !Number.isSafeInteger(entry.winCount) || entry.winCount < 0 ||
+          !Number.isSafeInteger(entry.killCount) || entry.killCount < 0 ||
+          (entry.shipType !== undefined && !isShipType(entry.shipType)) ||
+          (entry.teamId !== undefined && ![0, 1, 2].includes(entry.teamId))
+        )) break;
         for (const { slot, teamId, shipType, winCount, killCount } of packetJSON.roomUsers) {
           const userId = room.getUserId(slot);
           const user = this.clientUserManager.users.get(userId);
@@ -232,60 +238,24 @@ export class GameNetLogic {
       }
 
       case "joinRoom": {
-        // case 102: {	// User joined a table
-        const roomId = packetJSON.roomId;
-        const userId = packetJSON.userId;
-        const slot = packetJSON.slot;
-        const teamId = packetJSON.teamId;
-        const shipType = packetJSON.shipType;
-
-        this.clientRoomManager.addUserToRoom(
-          roomId,
-          userId,
-          slot,
-          shipType,
-          teamId
-        );
-
-        this.clientUserManager.addUserToRoom(
-          roomId,
-          userId,
-          slot,
-          shipType,
-          teamId
-        );
-
-        // TODO - passwords should be handled by the server
-        // String tablePassword = dataInputStream.readUTF();
-
-        // draw the room panel
-        // check if the userId is the current user's id, then set to join the room
-        if (userId == this.userId) {
+        const { roomId, userId, slot, teamId, shipType } = packetJSON;
+        const user = this.clientUserManager.users.get(userId);
+        if (!user || typeof roomId !== "string" || !Number.isInteger(slot)) break;
+        // A newly created room already includes its creator in roomInfo. Only the
+        // first join confirmation should open the game or reset a player's state.
+        const creator = userId === this.userId && this.roomId == null &&
+          user.roomId === roomId && user.slot === slot &&
+          this.clientRoomManager.getRoomById(roomId)?.getUserId(slot) === userId;
+        if (!creator && !this.clientRoomManager.addUserToRoom(
+          roomId, userId, slot, shipType, teamId,
+        )) break;
+        if (userId === this.userId) {
           this.roomId = roomId;
-
-          // calls the "showGame" method for the game panel
-          // a new Game instance is created
           this.gamePanel.showRoom();
-
-          // once a user joins a room, we do not need to reset the room
           this.gamePanel.roomPanel.game.start();
-
-          // clear the chat panel lines
-          // playingPanel.getChatPanel().clearLines();
-          // CFSkin.getSkin().addTableInstructions(playingPanel.getChatPanel());
-        }
-
-        // don't update the user state for others unless the
-        // user is in the room
-        if (roomId == this.roomId && userId != this.userId) {
-          // someone else joined the room
+        } else if (roomId === this.roomId) {
           this.gamePanel.roomPanel.game.requestSidebar(true);
         }
-
-        // clear the chat lines in the room
-        // add the table instructions to the chat lines
-
-        // close the privateTableDialogs
         break;
       }
 

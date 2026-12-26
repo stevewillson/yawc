@@ -57,7 +57,7 @@ export class MineSprite extends Sprite {
   setCollided(collided) {
     super.setCollided(collided);
     if (this.shouldRemoveSelf) {
-      this.killSelf(5, 30);
+      this.killSelf();
     }
   }
 

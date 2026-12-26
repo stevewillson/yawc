@@ -4,6 +4,12 @@ Each text frame contains one JSON object with a string `type`. The default endpo
 
 [Network.js](../Network.js) builds requests. [ServerThread.ts](../server/ServerThread.ts) validates and dispatches them. Invalid messages may be silently ignored. The connection determines the sender. Update [Protocol.js](../Protocol.js) and deploy both ends together for incompatible changes.
 
+### Input limits
+
+[Protocol.js](../Protocol.js) bounds each JSON message to 16,384 UTF-16 code units before parsing. Usernames are trimmed and limited to 32 units. Passwords are compared exactly and may contain up to 128 units. Chat and in-game event text are trimmed and limited to 500 units. Empty usernames and messages are rejected.
+
+Each connection starts with a budget of 480 messages and recovers 240 per second, up to 480. The server disconnects a client that exceeds the budget to avoid silently dropping part of a gameplay sequence. These are application-level limits after WebSocket delivery.
+
 ## Session and rooms
 
 A minimal login looks like this.
@@ -23,6 +29,10 @@ A minimal login looks like this.
 | `leaveRoom`, `logout` | Corresponding event with userId |
 | `noop` | No application response required |
 
+Supply boolean flags as JSON booleans. Omitted room flags default to false and boardSize defaults to 3. Balanced rooms require team play. For a private room, send a nonempty string password and set hasPassword to true. A public room takes an empty or omitted password.
+
+The server reserves a slot before publishing a new room. The creator can appear in both the listing and the following join confirmation. Clients should open the game once, on confirmation. Slots are integers from zero to one less than the room capacity. New members can join only during idle. Leaving releases the slot and clears the player's inventory.
+
 Room statuses are `idle`, `countdown`, `playing`, `gameOver` and `delete`. Use the latest membership before interpreting slot-indexed arrays.
 
 ## State and attacks
@@ -36,4 +46,4 @@ Room statuses are `idle`, `countdown`, `playing`, `gameOver` and `delete`. Use t
 
 Send `userDestroyed` with killedBy set to a slot or null. The broadcast contains destroyedUserId, killerSlot and killCount. Self, teammate and unoccupied slots yield a null killerSlot and no kill credit. The elimination still counts. The server sends `gameEnd` with isTeamRoom, winnerSlot, wins and kills. In team games winnerSlot identifies the team. A value of -1 indicates no winner. Wait for the room to return to idle before a rematch.
 
-Chat uses `lobbyMessage`, `roomMessage` or `privateMessage` with message (1–500 trimmed characters). Private requests also include toUserId. Received messages identify fromUserId. The separate `userEvent` packet carries eventString.
+Chat uses `lobbyMessage`, `roomMessage` or `privateMessage` with message (1–500 trimmed characters). Private requests also include toUserId. Received messages identify fromUserId. The separate `userEvent` packet carries eventString and is accepted only from a living player in an active round.

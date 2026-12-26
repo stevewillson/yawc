@@ -1,19 +1,22 @@
-import { PROTOCOL_VERSION } from "../Protocol.js";
+import { MAX_PASSWORD, MAX_USERNAME, messageText, parsePacket, PROTOCOL_VERSION } from "../Protocol.js";
 import { isShipType } from "../ShipType.js";
 import type { Server } from "./Server.ts";
 import { RoomStatus, type RoomStatusValue } from "./RoomStatus.ts";
 import { ServerUser } from "./ServerUser.ts";
 import { ServerRoom } from "./ServerRoom.ts";
 import { Team } from "./Team.ts";
-// import { RoomTransitionThread } from "./RoomTransitionThread.ts";
+
+const PACKETS_PER_SECOND = 240;
+const BURST_CAPACITY = 2 * PACKETS_PER_SECOND;
 
 export class ServerThread {
-  // moving the TABLE_COUNTDOWN to the ServerRoomManager
-  static TABLE_COUNTDOWN = 5;
   server;
   user: ServerUser | null;
   closed = false;
   private disconnectPending = false;
+  // Allow catch-up bursts, then sustain four packets per simulation tick.
+  private budget = BURST_CAPACITY;
+  private lastPacket = performance.now();
   socket;
   clientId;
 
@@ -62,6 +65,7 @@ export class ServerThread {
       ? packet.username.trim()
       : "";
     if (!username) return this.sendLoginFailed("Enter a username");
+    if (username.length > MAX_USERNAME) return this.sendLoginFailed("Username too long");
     if (packet.clientVersion !== PROTOCOL_VERSION) {
       return this.sendLoginFailed("Incompatible game version. Refresh the page or update the client and server together.");
     }
@@ -125,7 +129,6 @@ export class ServerThread {
 
   receiveUserDestroyed(packet: { killedBy?: number | null }) {
     if (this.user?.roomId == null || this.user.slot == null) return;
-    let killedBy = packet.killedBy ?? null;
 
     const room = this.server.roomManager.rooms.get(this.user.roomId);
 
@@ -133,32 +136,19 @@ export class ServerThread {
       return;
     }
     this.user.isAlive = false;
-    const killerId = killedBy == null ? null : room.userIds[killedBy];
-    const killer = killerId ? this.server.userManager.users.get(killerId) : null;
-    // A teammate cannot send attacks. Still eliminate the victim if credit is invalid.
-    if (
-      killedBy !== null && Number.isInteger(killedBy) && killer &&
-      killer !== this.user && (!room.isTeamRoom || killer.teamId !== this.user.teamId)
-    ) {
-      room.kills[killedBy]++;
-    } else {
-      killedBy = null;
-    }
+    const killedBy = this.server.roomManager.creditKill(room, this.user, packet.killedBy);
     this.server.broadcastUserDestroyed(room.roomId, this.user.userId, killedBy);
     return this.server.roomManager.checkGameEnd(room);
   }
 
   receiveUserEvent(packet: { eventString: string }) {
     if (this.user?.roomId == null || this.user.slot == null) return;
-    const eventString = packet.eventString;
-
-    // may want to track some facts about the user here before sending
-    // the packet out
-
-    this.server.broadcastUserEvent(this.user.roomId, eventString);
+    if (!this.user.isAlive ||
+        this.server.roomManager.rooms.get(this.user.roomId)?.status !== RoomStatus.PLAYING) return;
+    const eventString = messageText(packet.eventString);
+    if (eventString) this.server.broadcastUserEvent(this.user.roomId, eventString);
   }
 
-  // TODO - make sure that the message sent from the client is formatted properly
   receiveChangeTeam(packet: { teamId: number }) {
     if (this.user?.roomId == null || this.user.slot == null) return;
     const teamId = packet.teamId;
@@ -213,93 +203,44 @@ export class ServerThread {
       isBalancedRoom: boolean;
     },
   ) {
-    if (!this.user) return;
-    let password = "";
+    if (!this.user || this.user.roomId != null) return;
+    const flags = [packet.isRanked, packet.hasPassword, packet.isBigRoom, packet.allShips,
+      packet.allPowerups, packet.isTeamRoom, packet.isBalancedRoom];
+    if (flags.some(flag => flag !== undefined && typeof flag !== "boolean")) return;
+    const { password = "", boardSize = 3 } = packet;
+    if (typeof password !== "string" || password.length > MAX_PASSWORD ||
+        Boolean(packet.hasPassword) !== (password.length > 0) ||
+        ![1, 2, 3].includes(boardSize) || (packet.isBalancedRoom && !packet.isTeamRoom)) return;
 
-    const isRanked = packet.isRanked;
-    const hasPassword = packet.hasPassword;
-
-    if (hasPassword) {
-      password = packet.password;
-    }
-
-    const isBigRoom = packet.isBigRoom;
-    const allShipsAllowed = packet.allShips;
-    const allPowerupsAllowed = packet.allPowerups;
-    const isTeamRoom = packet.isTeamRoom === true;
-    const boardSize = [1, 2, 3].includes(packet.boardSize)
-      ? packet.boardSize
-      : 3;
-    const isBalancedRoom = isTeamRoom && packet.isBalancedRoom === true;
-
-    if (this.user.roomId != null) { // prevents spam clicking create room from doing anything
-      return;
-    }
-
-    let room = new ServerRoom(
-      isRanked,
-      password,
-      isBigRoom,
-      allShipsAllowed,
-      allPowerupsAllowed,
-      isTeamRoom,
-      boardSize,
-      isBalancedRoom,
+    const room = new ServerRoom(
+      packet.isRanked ?? false, password, packet.isBigRoom ?? false,
+      packet.allShips ?? false, packet.allPowerups ?? false,
+      packet.isTeamRoom ?? false, boardSize, packet.isBalancedRoom ?? false,
     );
-
-    // add the user to the room by the user object
-    // we can get the username from the user
-
-    const slot = 0;
-    const teamId = isTeamRoom ? Team.GOLDTEAM : Team.NOTEAM;
-
-    // TODO - check if '-1' returned, there was an error adding the user to the table
     this.server.roomManager.addRoom(room);
-    this.server.broadcastRoom(room.roomId);
-
-    this.server.roomManager.addUserToRoom(room.roomId, this.user.userId);
-    this.server.broadcastJoinRoom(
-      room.roomId,
-      this.user.userId,
-      slot,
-      this.user.shipType,
-      teamId,
-    );
+    this.placeUser(room, this.user, true);
   }
 
   receiveJoinRoom(packet: { roomId: string; password: string }) {
-    if (!this.user) return;
-    const roomId = packet.roomId;
-    const password = packet.password;
-    const room = this.server.roomManager.rooms.get(roomId);
-    // check for undefined if there is no room with that id
-    if (
-      room == undefined || room.isFull() || this.user.roomId != null ||
-      room.status !== RoomStatus.IDLE
-    ) {
-      // room doesn't exist, is full, or the user is already in the room
+    if (!this.user || this.user.roomId != null) return;
+    const room = this.server.roomManager.rooms.get(packet.roomId);
+    if (!room || room.isFull() || room.status !== RoomStatus.IDLE) return;
+    const { password = "" } = packet;
+    if (typeof password !== "string" || password.length > MAX_PASSWORD ||
+        (room.isPrivate && password !== room.password)) return this.sendIncorrectRoomPassword();
+    this.placeUser(room, this.user, false);
+  }
+
+  private placeUser(room: ServerRoom, user: ServerUser, creating: boolean) {
+    const slot = this.server.roomManager.addUserToRoom(room.roomId, user.userId);
+    // Publish only after both sides of the membership have been updated.
+    if (slot < 0) {
+      if (creating) this.server.roomManager.removeRoom(room.roomId);
       return;
     }
-
-    const teamId = room.isTeamRoom ? Team.GOLDTEAM : Team.NOTEAM; // Gold team is default when joining
-
-    if (!room.isPrivate || password == room.password) {
-      let slot = this.server.roomManager.addUserToRoom(
-        roomId,
-        this.user.userId,
-      );
-
-      this.server.broadcastJoinRoom(
-        room.roomId,
-        this.user.userId,
-        slot,
-        this.user.shipType,
-        teamId,
-      );
-      this.sendRoomWins(room);
-    } else { // user entered the wrong password to join the room
-      this.sendIncorrectRoomPassword();
-    }
+    if (creating) this.server.broadcastRoom(room.roomId);
+    this.server.broadcastJoinRoom(room.roomId, user.userId, slot, user.shipType, user.teamId);
+    if (!creating) this.sendRoomWins(room);
   }
 
   // received a packet from the client to leave a room
@@ -308,7 +249,7 @@ export class ServerThread {
     // get the room from the user's Id
     const room = this.server.roomManager.rooms.get(this.user.roomId);
     if (!room) return;
-    this.server.roomManager.removeUserFromRoom(room.roomId, this.user.userId);
+    if (!this.server.roomManager.removeUserFromRoom(room.roomId, this.user.userId)) return;
     this.server.broadcastLeaveRoom(this.user.userId);
     if (room.numUsers() <= 0) {
       this.server.broadcastRoomStatusChange(room.roomId, RoomStatus.DELETE, -1);
@@ -340,6 +281,7 @@ export class ServerThread {
     if (!this.user) return;
     let message = packet.message;
     const toUserId = packet.toUserId;
+    if (!this.server.userManager.users.has(toUserId)) return;
 
     this.server.sendPrivateMessage(
       this.user.userId,
@@ -350,8 +292,7 @@ export class ServerThread {
 
   // client sent the 'startGame' packet from the room
   receiveStartGame(packet: { roomId: string }) {
-    if (!this.user) return;
-    if (this.user.roomId !== packet.roomId) return;
+    if (!this.user?.roomId || this.user.roomId !== packet.roomId) return;
     return this.server.roomManager.startGameTransition(packet.roomId);
   }
 
@@ -633,19 +574,22 @@ export class ServerThread {
   }
 
   processPackets(packet: unknown) {
-    if (this.closed || this.disconnectPending || typeof packet !== "string") return;
-    let packetJSON;
-    try {
-      packetJSON = JSON.parse(packet);
-    } catch {
-      return;
-    }
-    const operation = packetJSON?.type;
+    if (this.closed || this.disconnectPending) return;
+    const now = performance.now();
+    this.budget = Math.min(
+      BURST_CAPACITY,
+      this.budget + (now - this.lastPacket) * PACKETS_PER_SECOND / 1000,
+    );
+    this.lastPacket = now;
+    // Dropping arbitrary launches or deaths would desynchronize the round.
+    if (--this.budget < 0) return this.scheduleDisconnect();
+    const packetJSON = parsePacket(packet);
+    if (!packetJSON) return;
+    const operation = packetJSON.type;
     if (!this.user && operation !== "login") return;
     if (["lobbyMessage", "roomMessage", "privateMessage"].includes(operation)) {
-      if (typeof packetJSON.message !== "string") return;
-      packetJSON.message = packetJSON.message.trim();
-      if (!packetJSON.message || packetJSON.message.length > 500) return;
+      packetJSON.message = messageText(packetJSON.message);
+      if (!packetJSON.message) return;
     }
     switch (operation) {
       case "noop": {

@@ -1,3 +1,4 @@
+import { MAX_MESSAGE } from "./Protocol.js";
 export class ChatPanel {
   constructor(gamePanel, inRoom = false) {
     this.inRoom = inRoom;
@@ -18,7 +19,7 @@ export class ChatPanel {
       "aria-label",
       this.inRoom ? "Room message" : "Lobby message",
     );
-    input.maxLength = 500;
+    input.maxLength = MAX_MESSAGE;
     input.onkeydown = (event) => {
       if (event.key !== "Enter" || event.isComposing) return;
       const message = input.value.trim();

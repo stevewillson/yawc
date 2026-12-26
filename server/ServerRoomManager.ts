@@ -1,6 +1,7 @@
 import type { Server } from "./Server.ts";
 import { Team } from "./Team.ts";
 import { RoomStatus } from "./RoomStatus.ts";
+import type { ServerUser } from "./ServerUser.ts";
 import type { ServerRoom } from "./ServerRoom.ts";
 
 export class ServerRoomManager {
@@ -33,6 +34,7 @@ export class ServerRoomManager {
     // add the user to the room
     // set the user information
     const slot = room.addUser(userId);
+    if (slot < 0) return -1;
     user.slot = slot;
     user.roomId = roomId;
     // default to GOLDTEAM
@@ -50,13 +52,17 @@ export class ServerRoomManager {
     const user = this.userManager.users.get(userId);
     // get the room by the room Id
     const room = this.rooms.get(roomId);
-    if (!room || !user) return;
+    if (!room || !user || user.roomId !== roomId || user.slot == null ||
+        room.userIds[user.slot] !== userId) return false;
     room.removeUser(userId);
 
     user.roomId = null;
     user.slot = null;
     user.shipType = 1;
     user.teamId = Team.NOTEAM;
+    user.isAlive = false;
+    user.resetInventory();
+    return true;
   }
 
   addRoom(room: ServerRoom) {
@@ -84,6 +90,20 @@ export class ServerRoomManager {
     const gold = players.filter((user) => user.teamId === Team.GOLDTEAM).length;
     const blue = players.filter((user) => user.teamId === Team.BLUETEAM).length;
     return gold > 0 && blue > 0 && (!room.isBalancedRoom || gold === blue);
+  }
+
+  // An invalid report still eliminates the victim. Validate before indexing the roster.
+  // A defeated opponent may have live projectiles, so do not require a living killer.
+  creditKill(room: ServerRoom, victim: ServerUser, slot: unknown): number | null {
+    if (typeof slot !== "number" || !Number.isInteger(slot) || slot < 0 || slot >= room.numSlots) {
+      return null;
+    }
+    const id = room.userIds[slot];
+    const killer = id == null ? null : this.userManager.users.get(id);
+    if (!killer || killer === victim || killer.roomId !== room.roomId || killer.slot !== slot ||
+        (room.isTeamRoom && killer.teamId === victim.teamId)) return null;
+    room.kills[slot]++;
+    return slot;
   }
 
   checkGameEnd(room: ServerRoom) {

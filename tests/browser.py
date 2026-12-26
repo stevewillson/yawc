@@ -92,6 +92,16 @@ def exercise(browser, url, port):
     a, b = login("Ada"), login("Ben")
     a.get_by_text("Create Room", exact=True).click()
     a.wait_for_selector("#GameCanvas")
+    # The creator is already in the listing when its join confirmation arrives.
+    # A replay must leave the running game and its input handlers intact.
+    assert a.evaluate("""() => {
+      const current = game;
+      const {roomId, userId, slot, shipType, teamId} = current.user;
+      current.gameNetLogic.processPackets(JSON.stringify({
+        type: 'joinRoom', roomId, userId, slot, shipType, teamId
+      }));
+      return game === current && game.frame !== null && game.room.numUsers() === 1;
+    }""")
     b.click(".joinRoomButton")
     b.wait_for_selector("#GameCanvas")
     # Exercise every ship in a real match. A failed update can stop just

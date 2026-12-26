@@ -92,12 +92,12 @@ export class HeatSeekerMissile extends Sprite {
   }
 
   handleCrash() {
-    this.killSelf(10, 15);
+    this.killSelf();
   }
 
   setCollided(collided) {
     super.setCollided(collided);
-    this.killSelf(3, 15);
+    this.killSelf();
   }
 
   inViewingRect(rectangle) {

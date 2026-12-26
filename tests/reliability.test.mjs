@@ -380,3 +380,60 @@ test("the start packet resolves late local choices and stale remote hulls", () =
   assert.equal(other.gameOver, false);
   assert.ok(game.refreshAll && game.refreshOtherBar);
 });
+
+test("centered text uses the logical center of the supplied element", () => {
+  const calls = [];
+  const ctx = { fillText: (...args) => calls.push(args) };
+  Game.prototype.drawCenteredText2(ctx, "Gold", 44, 35, 100);
+  assert.equal(ctx.textAlign, "center");
+  assert.deepEqual(calls, [["Gold", 85, 44]]);
+});
+
+test("projectiles retain their original owner and never credit a replacement", () => {
+  for (const kind of ["computer", "player", "disconnected", "replacement"]) {
+    const { game, users, ship } = match();
+    const deaths = [];
+    game.sendUserDestroyed = slot => deaths.push(slot);
+    const events = [];
+    game.sendEvent = text => events.push(text);
+    game.room.getUser = slot => game.room.userIds[slot];
+    const enemy = new Sprite(1, 2, game);
+    if (kind !== "computer") {
+      users.set("pilot", { slot: 1 });
+      game.room.userIds[1] = "pilot";
+      enemy.setUser("pilot");
+    }
+    const bullet = new BulletSprite(0, 0, game, 1000, 3, enemy.color, 1);
+    bullet.setSentByEnemy(enemy, 15);
+    if (kind === "disconnected" || kind === "replacement") {
+      users.delete("pilot");
+      game.room.userIds[1] = kind === "replacement" ? "new" : null;
+    }
+    ship.setCollided(bullet);
+    const count = game.allSprites.size;
+    ship.setCollided(bullet);
+    assert.deepEqual(deaths, [kind === "player" ? 1 : null]);
+    if (kind === "computer") assert.deepEqual(events, ["killed by COMPUTER"]);
+    if (kind === "player") assert.deepEqual(events, ["killed by pilot"]);
+    if (kind === "replacement") assert.ok(!events.includes("killed by new"));
+    assert.equal(game.allSprites.size, count);
+    assert.equal(bullet.slot, kind === "computer" ? 8 : 1);
+    assert.equal(bullet.ownerId, kind === "computer" ? null : "pilot");
+  }
+});
+
+test("unknown owners use a safe palette and repeated bullet removal is harmless", () => {
+  const { game } = match();
+  const bullet = new BulletSprite(0, 0, game, 1, 3, "red", 2);
+  bullet.setUser("departed");
+  assert.equal(bullet.slot, 8);
+  assert.equal(bullet.ownerId, null);
+  const packets = [];
+  game.gameNetLogic.network = { sendPacket: p => packets.push(p) };
+  bullet.shotId = 3;
+  bullet.addSelf();
+  bullet.removeSelf();
+  bullet.removeSelf();
+  assert.equal(game.nBullets, 0);
+  assert.deepEqual(packets, [{ type: "discardPowerup", shotId: 3 }]);
+});

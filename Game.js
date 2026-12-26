@@ -851,15 +851,8 @@ export class Game {
   }
 
   drawCenteredText2(context, text, y, xOffset, elementWidth) {
-    // context.drawString(s,
-    // (n3 - graphics.getFontMetrics(graphics.getFont()).stringWidth(s)) / 2 + n2, n);
-    // TODO make sure alignment is centered
     context.textAlign = "center";
-    context.fillText(
-      text,
-      (elementWidth - context.measureTest(text).width) / 2 + xOffset,
-      y,
-    );
+    context.fillText(text, xOffset + elementWidth / 2, y);
   }
 
   drawTeamStuff(context) {
@@ -1178,7 +1171,7 @@ export class Game {
         const logic = this.gameNetLogic;
         const current = logic.clientRoomManager.getRoomById(logic.roomId);
         const user = logic.clientUserManager.users.get(current?.userIds[gamePacket.slot]);
-        if (!user) return;
+        if (!user || ![1, 2].includes(gamePacket.teamId)) return;
         user.teamId = gamePacket.teamId;
         if (user.userId === logic.userId) {
           this.teamId = user.teamId;
@@ -1189,7 +1182,7 @@ export class Game {
         break;
       }
       case "startGame":
-        if (this.gameNetLogic.roomId != gamePacket.roomId) {
+        if (this.gameNetLogic.roomId !== gamePacket.roomId) {
           return;
         }
 
@@ -1253,9 +1246,12 @@ export class Game {
         const user = this.gameNetLogic.clientUserManager.users.get(
           gamePacket.userId,
         );
-        if (user.gameOver) {
-          return;
-        }
+        if (!user || user.gameOver || user.slot !== gamePacket.slot ||
+            this.room.userIds[user.slot] !== gamePacket.userId ||
+            !Number.isFinite(gamePacket.healthPercent) || gamePacket.healthPercent < 0 ||
+            gamePacket.healthPercent > 100 || !Array.isArray(gamePacket.powerups) ||
+            gamePacket.powerups.length > 5 || !Number.isInteger(gamePacket.numPowerups) ||
+            gamePacket.numPowerups < 0 || gamePacket.numPowerups > gamePacket.powerups.length) return;
         user.readState(gamePacket);
         this.requestSidebar();
         break;
@@ -1292,7 +1288,9 @@ export class Game {
           if (gamePacket.kills) player.kills = gamePacket.kills[slot];
           player.refresh = true;
         });
-        if (isTeamRoom) {
+        if (winnerSlot === -1) {
+          this.winningUserString = "DRAW";
+        } else if (isTeamRoom) {
           this.winningUserString = ClientRoomManager.TEAM_NAMES[winnerSlot] + " WON";
           room.userIds.forEach((id, slot) => {
             if (id == null) return;
@@ -1306,6 +1304,7 @@ export class Game {
           const winningUser = this.gameNetLogic.clientUserManager.users.get(
             winningUserId,
           );
+          if (!winningUser) return;
           if (this.gameNetLogic.userId === winningUser.userId) {
             this.winningUserString = "YOU WON";
           } else {

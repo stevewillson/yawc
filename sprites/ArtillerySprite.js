@@ -132,7 +132,7 @@ export class ArtillerySprite extends Sprite {
             this.color,
             1,
           );
-          bulletSprite.setSentByEnemy(this.slot, 19);
+          bulletSprite.setSentByEnemy(this, 19);
           bulletSprite.concussive = true;
           let calcLead = this.calcLead();
           bulletSprite.setVelocity(

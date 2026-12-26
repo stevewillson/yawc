@@ -1,3 +1,4 @@
+import { MAX_USERNAME } from "./Protocol.js";
 import { GameSettings } from "./GameSettings.js";
 
 export class LoginPanel {
@@ -30,6 +31,7 @@ export class LoginPanel {
     usernameField.name = "username";
     usernameField.id = "username";
     usernameField.type = "text";
+    usernameField.maxLength = MAX_USERNAME;
     loginDiv.appendChild(usernameField);
 
     usernameLabel.htmlFor = usernameField.id;

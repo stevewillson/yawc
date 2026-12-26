@@ -59,6 +59,7 @@ export class ServerRoom {
   }
 
   addUser(userId: string) {
+    if (!userId || this.userIds.includes(userId) || this.status !== RoomStatus.IDLE) return -1;
     for (let i = 0; i < this.userIds.length; i++) {
       if (this.userIds[i] == null) {
         this.userIds[i] = userId;
