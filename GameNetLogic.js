@@ -181,7 +181,7 @@ export class GameNetLogic {
 
         // another user has left the room that this user is in
         if (roomId == this.roomId && userId != this.userId) {
-          this.gamePanel.roomPanel.game.refreshOtherBar = true;
+          this.gamePanel.roomPanel.game.requestSidebar(true);
         }
 
         break;
@@ -221,7 +221,7 @@ export class GameNetLogic {
           user.kills = killCount;
           user.refresh = true;
         }
-        this.gamePanel.roomPanel.game.refreshAll = true;
+        this.gamePanel.roomPanel.game.requestSidebar(true);
         break;
       }
 
@@ -275,7 +275,7 @@ export class GameNetLogic {
         // user is in the room
         if (roomId == this.roomId && userId != this.userId) {
           // someone else joined the room
-          this.gamePanel.roomPanel.game.refreshOtherBar = true;
+          this.gamePanel.roomPanel.game.requestSidebar(true);
         }
 
         // clear the chat lines in the room

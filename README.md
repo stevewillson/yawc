@@ -21,7 +21,7 @@ Below are screenshots from the game
 
 ## Playing a match
 
-Pick a ship from the eight tiles before the countdown ends. Use Left and Right to turn, Up for thrust, Space for the main gun, and F to launch one stored powerup per press. Fire a powerup into an opponent's wormhole to send it. Losing focus releases the controls. F3 toggles the frame rate and sprite count.
+Pick a ship from the eight tiles before the countdown ends. Use Left and Right to turn, Up for thrust, Space for the main gun, and F to launch one stored powerup per press. Fire a powerup into an opponent's wormhole to send it. Rapid F presses queue up to the number of powerups in inventory. Losing focus releases the controls and cancels pending shots. F3 toggles the frame rate and sprite count.
 
 | Ship | Special controls |
 | --- | --- |
@@ -31,7 +31,9 @@ Pick a ship from the eight tiles before the countdown ends. Use Left and Right t
 | Hunter | Press D to send 17 missiles toward a point 200 units ahead. They orbit for up to four seconds. The ship holds three salvos with a one-second firing cooldown, regenerates one every 20 seconds and refills from a heat-seeker pickup. |
 | Flagship | Hold D to attract pickups and repel vulnerable enemies within 300 units. The field disables thrust, firing and both tracking cannons until released. |
 
-The logical view is 960 × 640. Resizing changes the display scale without changing the simulation. Small, medium and large rooms use 1280 × 960, 1600 × 1120 and 1920 × 1280 arenas respectively. Use the same client version for all players.
+The logical view is 960 × 640. Resizing changes the display scale without changing the simulation. Small, medium and large rooms use 1280 × 960, 1600 × 1120 and 1920 × 1280 arenas respectively. A nuke damages a ship once per blast, including when contact triggers the explosion.
+
+Update the client and server together. The server sends the selected ships at round start and matches outgoing powerups to launches or redirected attacks. Pickups and health are still simulated by the client.
 
 ## Running the game server
 

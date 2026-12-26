@@ -110,6 +110,8 @@ def exercise(browser, url, port):
         start(a, b)
         for page in [a, b]:
             page.wait_for_function("game.cycle >= 12")
+        assert a.evaluate("""game.gameNetLogic.clientUserManager.users
+            .get(game.room.userIds[1]).shipType""") == score + 3
         assert a.evaluate("game.world") == b.evaluate("game.world")
         # D is a tap for the first three specials and a held field on Flagship.
         b.keyboard.down("d")
@@ -152,7 +154,17 @@ def exercise(browser, url, port):
     assert c.evaluate("game.gameNetLogic.clientUserManager.users.get(game.room.userIds[0]).kills") == 4
     # The sender leaves before the incoming banner expires.
     start(a, b, c)
-    c.evaluate("game.usePowerup(18, 2, game.room.userIds[0])")
+    c.evaluate("""() => {
+      game.addPowerup(18);
+      game.sendState();
+      game.user.userSprite.firePowerup();
+      game.sendState();
+      const shot = [...game.goodGuys.values()].find(sprite => sprite.isPowerup);
+      const portal = game.gameNetLogic.clientUserManager.users.get(game.room.userIds[0]).portalSprite;
+      shot.setLocation(portal.x, portal.y);
+      shot.getShapeRect().setLocation(portal.x - 10, portal.y - 10);
+      game.doCollisions();
+    }""")
     a.wait_for_function("game.incomingCycle > 0")
     assert a.evaluate("""game.gameNetLogic.clientUserManager.users
         .get(game.room.userIds[2]).portalSprite.pendingAttacks[0].upgrade""") == 2

@@ -326,7 +326,9 @@ export class PortalSprite extends Sprite {
           bulletSprite.powerupType,
           bulletSprite.upgradeLevel,
           this.user.userId,
+          bulletSprite.shotId,
         );
+        bulletSprite.shotId = undefined;
       }
     }
   }

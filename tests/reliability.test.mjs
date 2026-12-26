@@ -4,6 +4,7 @@ import { ClientUser } from "../ClientUser.js";
 import { Rectangle } from "../Rectangle.js";
 import { BulletSprite } from "../sprites/BulletSprite.js";
 import { HeatSeekerMissile } from "../sprites/HeatSeekerMissile.js";
+import { NukeSprite } from "../sprites/NukeSprite.js";
 import { Game } from "../Game.js";
 import { SpriteColors } from "../SpriteColors.js";
 import { Sprite } from "../sprites/Sprite.js";
@@ -299,4 +300,83 @@ test("portal arrows follow all four viewport edges and stay hidden inside", () =
     game.drawPointers(ctx, ship.getViewportRect());
     assert.equal(strokes, expected);
   }
+});
+
+test("contact and timed nuke blasts hit the ship once despite overlapping rings", () => {
+  for (const distance of [0, 20]) {
+    const { game, ship } = match(6);
+    const nuke = new NukeSprite(ship.x + distance, ship.y, game);
+    nuke.slot = 1;
+    nuke.addSelf();
+    if (distance === 0) game.doCollisions();
+    else {
+      game.cycle = 480;
+      game.update();
+    }
+    assert.equal(nuke.mode, "detonate");
+    assert.equal(ship.health, ship.MAX_HEALTH);
+    game.update();
+    assert.equal(ship.health, ship.MAX_HEALTH - 39.6);
+    for (let i = 0; i < 35; i++) game.update();
+    assert.equal(ship.health, ship.MAX_HEALTH - 39.6);
+    assert.equal(game.badGuys.has(nuke.spriteId), false);
+  }
+});
+
+test("rapid taps survive cooldown, respect stock and never spend future pickups", () => {
+  const { game, user, ship } = match();
+  const press = () => {
+    game.onkeydown(key("KeyF"));
+    game.onkeyup(key("KeyF"));
+  };
+  for (let i = 0; i < 3; i++) {
+    press();
+    game.update();
+  }
+  for (let i = 0; i < 60; i++) game.update();
+  assert.equal(user.numPowerups, 2);
+  for (let i = 0; i < 10; i++) press();
+  assert.equal(ship.queuedShots, 2);
+  for (let i = 0; i < 60; i++) game.update();
+  assert.equal(user.numPowerups, 0);
+  press();
+  user.powerups[0] = 7;
+  user.numPowerups = 1;
+  game.update();
+  assert.equal(user.numPowerups, 1);
+  press();
+  game.releaseControls();
+  assert.equal(ship.queuedShots, 0);
+});
+
+test("missed powerups retire the same launch recorded before the state update", () => {
+  const { game, user } = match();
+  const packets = [];
+  delete game.sendState;
+  user.getUserState = ClientUser.prototype.getUserState;
+  game.gameNetLogic.network = { sendPacket: packet => packets.push(packet) };
+  game.onkeydown(key("KeyF"));
+  game.update();
+  const shot = [...game.goodGuys.values()].find(s => s.isPowerup);
+  shot.removeSelf();
+  assert.deepEqual(packets.map(p => p.type), ["launchPowerup", "userState", "discardPowerup"]);
+  assert.equal(packets[0].shotId, packets[2].shotId);
+  assert.equal(packets[1].numPowerups, 4);
+});
+
+test("the start packet resolves late local choices and stale remote hulls", () => {
+  const { game, users, user, ship } = match();
+  Object.setPrototypeOf(user, ClientUser.prototype);
+  const other = new ClientUser(game.gameNetLogic);
+  Object.assign(other, { userId: 2, slot: 1, shipType: 1, gameOver: true });
+  users.set(2, other);
+  game.room.userIds.push(2);
+  game.gameNetLogic.clientRoomManager = { getRoomById: () => game.room };
+  game.userShipType = user.shipType = 1;
+  game.handleGamePacket({ type: "startGame", teams: [0, 0], shipTypes: [4, 6] });
+  assert.equal(user.userSprite.shipSelect, 4);
+  assert.equal(game.goodGuys.has(ship.spriteId), false);
+  assert.equal(other.shipType, 6);
+  assert.equal(other.gameOver, false);
+  assert.ok(game.refreshAll && game.refreshOtherBar);
 });

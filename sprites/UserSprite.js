@@ -497,7 +497,7 @@ export class UserSprite extends Sprite {
     this.thrustOn = false;
 
     this.firePrimaryWeapon = false;
-    this.fireSecondaryWeapon = false;
+    this.queuedShots = 0;
 
     this.lastShotCycle = 0;
     this.heatSeekerRounds = 3;
@@ -610,6 +610,7 @@ export class UserSprite extends Sprite {
         new ShrapnelSprite(x, y, this.game, 30, this.game.color, 50).addSelf();
       }
 
+      this.queuedShots = 0;
       this.game.sendUserDestroyed(killerSlot);
       return;
     }
@@ -758,6 +759,12 @@ export class UserSprite extends Sprite {
         "orange",
         2,
       );
+      // One secondary launch per tick. Record it before a possible same-tick
+      // portal hit and before the end-of-tick inventory snapshot.
+      bulletSprite.shotId = this.game.cycle;
+      this.game.gameNetLogic.network?.sendPacket({
+        type: "launchPowerup", shotId: bulletSprite.shotId,
+      });
       bulletSprite.setPowerup(this.user.powerups[this.user.numPowerups]);
       this.user.powerups[this.user.numPowerups] = null;
       if (bulletSprite.powerupType == 18) {
@@ -907,11 +914,11 @@ export class UserSprite extends Sprite {
       this.decel(0.995);
     }
 
-    if (!weaponsReady) this.fireSecondaryWeapon = false;
+    if (!weaponsReady) this.queuedShots = 0;
     if (weaponsReady) {
-      if (this.fireSecondaryWeapon && this.lastShotCycle < this.spriteCycle) {
+      if (this.queuedShots > 0 && this.lastShotCycle < this.spriteCycle) {
+        this.queuedShots--;
         this.firePowerup();
-        this.fireSecondaryWeapon = false;
         this.game.sendState();
       }
       if (

@@ -130,7 +130,10 @@ export class ServerRoomManager {
 
     room.status = RoomStatus.PLAYING;
     room.winnerSlot = -1;
-    for (const user of this.players(room)) user.isAlive = true;
+    for (const user of this.players(room)) {
+      user.isAlive = true;
+      user.resetInventory();
+    }
     this.server.broadcastRoomStatusChange(roomId, room.status, null);
     this.server.broadcastGameStart(roomId);
   }
