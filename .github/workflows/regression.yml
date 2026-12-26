@@ -54,10 +54,11 @@ jobs:
         uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
         with:
           fail-on-severity: high
-      - name: Record advisory performance measurements
-        continue-on-error: true
+      - run: python tests/test_heavy.py
+      - name: Verify benchmark results and report timings
         run: python tests/heavy.py --runs 3 --output benchmark.json --compare tests/baseline.json
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always() && hashFiles('benchmark.json') != ''
         continue-on-error: true
         with:
           name: combat-benchmark

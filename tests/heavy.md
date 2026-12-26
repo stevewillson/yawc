@@ -14,7 +14,7 @@ python3 tests/heavy.py --runs 5 --output /tmp/yawc-before.json
 python3 tests/heavy.py --runs 5 --compare /tmp/yawc-before.json --output /tmp/yawc-after.json
 ```
 
-Each scene reports the median of the runs’ batch medians and the median of their batch p95 values. Hit counts must agree between repeated runs. Investigate changed hits against the baseline before interpreting timings. A median increase over 10% is an advisory signal. Repeat measurements under similar load and check the absolute difference, especially for very short operations.
+Each scene reports the median of the runs’ batch medians and the median of their batch p95 values. The command fails if a reference scene disappears or hit counts change between runs or against the supplied baseline. CI also fails if the benchmark cannot run. A median or p95 increase over 10% is an advisory signal. Repeat measurements under similar load and check the absolute difference, especially for very short operations.
 
 [baseline.json](baseline.json) records five runs with the Git HEAD revision, platform and Chromium version. Use `--compare tests/baseline.json` for a quick reference. Hosted runners vary, so use paired local runs for performance claims. Refresh the reference only from a clean, reviewed revision with the same workloads and explain changes in the PR.
 

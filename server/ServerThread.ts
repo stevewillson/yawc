@@ -134,9 +134,11 @@ export class ServerThread {
     }
     this.user.isAlive = false;
     const killerId = killedBy == null ? null : room.userIds[killedBy];
+    const killer = killerId ? this.server.userManager.users.get(killerId) : null;
+    // A teammate cannot send attacks. Still eliminate the victim if credit is invalid.
     if (
-      killedBy !== null && Number.isInteger(killedBy) && killerId &&
-      killerId !== this.user.userId
+      killedBy !== null && Number.isInteger(killedBy) && killer &&
+      killer !== this.user && (!room.isTeamRoom || killer.teamId !== this.user.teamId)
     ) {
       room.kills[killedBy]++;
     } else {
@@ -524,13 +526,17 @@ export class ServerThread {
   }
 
   sendRoomWins(room: ServerRoom) {
-    const roomUsers = room.userIds.flatMap((id, slot) =>
-      id == null ? [] : [{
+    // Lobby clients miss room-only team and ship changes until they join.
+    const roomUsers = room.userIds.flatMap((id, slot) => {
+      const player = id == null ? null : this.server.userManager.users.get(id);
+      return !player ? [] : [{
         slot,
+        teamId: player.teamId,
+        shipType: player.shipType,
         winCount: room.wins[slot],
         killCount: room.kills[slot],
-      }]
-    );
+      }];
+    });
     this.sendPacket({
       type: "roomWins",
       roomId: room.roomId,

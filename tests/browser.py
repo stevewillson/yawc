@@ -107,6 +107,7 @@ def exercise(browser, url, port):
               }));
             }""", ship)
             assert page.evaluate("game.user.userSprite.shipSelect") == ship
+        before_calls = [page.evaluate("loopProbe.calls") for page in (a, b)]
         start(a, b)
         for page in [a, b]:
             page.wait_for_function("game.cycle >= 12")
@@ -142,9 +143,9 @@ def exercise(browser, url, port):
         a.wait_for_function("game.mode === 'gameOver'")
         a.wait_for_function("game.mode === 'waiting' && game.room.status === 'idle'")
         assert a.evaluate("[game.user.wins, game.user.kills]") == [score, score]
-        for page in [a, b]:
+        for page, previous in zip((a, b), before_calls):
             metrics = page.evaluate("({calls: loopProbe.calls, duplicates: loopProbe.duplicates})")
-            assert metrics["calls"] > 10 and metrics["duplicates"] == 0, metrics
+            assert metrics["calls"] - previous > 10 and metrics["duplicates"] == 0, metrics
 
     a.locator("#GameCanvas").dispatch_event("mousedown", {"clientX": 1, "clientY": 1})
     assert a.evaluate("clicks") == 5
@@ -205,6 +206,15 @@ def exercise(browser, url, port):
     b.press("#roomChatPanel input", "Enter")
     a.get_by_text("Ben: ready").wait_for()
     assert c.get_by_text("Ben: ready").count() == 0
+    # Cam was in the lobby when Ben switched to Blue.
+    c.once("dialog", lambda dialog: dialog.accept("test-room"))
+    c.click(".joinRoomButton")
+    c.wait_for_selector("#GameCanvas")
+    for page in (a, b, c):
+        page.wait_for_function("""game.room.userIds[2] != null &&
+            game.gameNetLogic.clientUserManager.users.get(game.room.userIds[1]).teamId === 2""")
+    leave(c)
+    a.wait_for_function("game.room.userIds[2] === null")
     start(a, b)
     b.evaluate("game.sendUserDestroyed(0)")
     a.wait_for_function("game.mode === 'gameOver'")
