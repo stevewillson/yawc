@@ -18,6 +18,7 @@ export class NukeSprite extends Sprite {
     this.radius = 10;
     this.mode = "countdown";
     this.indestructible = false;
+    this.hitShip = false;
     this.shotAlready = undefined;
     this.countdown = undefined;
     this.dropTime = undefined;
@@ -105,6 +106,7 @@ export class NukeSprite extends Sprite {
               ) {
                 this.game.usePowerup(14, 0, user.userId);
                 this.killSelf();
+                return;
               }
             }
           }
@@ -135,21 +137,27 @@ export class NukeSprite extends Sprite {
   }
 
   isCollision(sprite) {
+    if (this.hitShip && sprite === this.game.user.userSprite) return false;
     let distance = WHUtil.distanceFrom(this.x, this.y, sprite.x, sprite.y);
     return distance <= this.radius && distance > this.radius - 50;
   }
 
   setCollided(collided) {
-    super.setCollided(collided);
-    if (collided == this.game.user.userSprite) {
+    // Contact starts the wave without killing the nuke. The ship receives
+    // damage on the first expanding tick, once even if the rings overlap.
+    if (collided === this.game.user.userSprite) {
       this.game.flashScreenColor = this.game.colors.colors[this.slot][0];
-      this.shouldRemoveSelf = false;
+      this.indestructible = true;
       this.mode = "detonate";
+      if (!this.damage) return;
+      this.hitShip = true;
       let angle = WHUtil.findAngle(collided.x, collided.y, this.x, this.y);
       collided.vx += 2 * Math.cos(angle * 0.017453292519943295);
       collided.vy += 2 * Math.sin(angle * 0.017453292519943295);
       return;
     }
+    if (this.mode === "detonate") return;
+    super.setCollided(collided);
     if (!this.shouldRemoveSelf) {
       this.shotAlready = true;
       this.vx += collided.vx / 4;

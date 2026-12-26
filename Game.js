@@ -1,4 +1,4 @@
-import { SHIP_COUNT } from "./ShipType.js";
+import { isShipType, SHIP_COUNT } from "./ShipType.js";
 import { ClientRoomManager } from "./ClientRoomManager.js";
 import { ClientUser } from "./ClientUser.js";
 import { Rectangle } from "./Rectangle.js";
@@ -87,8 +87,7 @@ export class Game {
 
     this.cycle = undefined;
 
-    this.refreshAll = true;
-    this.refreshOtherBar = true;
+    this.requestSidebar(true);
     this.refreshUserBar = true;
 
     // load audio files
@@ -134,11 +133,10 @@ export class Game {
 
   releaseControls() {
     for (const key of Object.keys(this.input)) this.input[key] = false;
-    this.powerupPressed = false;
     this.specialPressed = false;
     const ship = this.user?.userSprite;
     if (ship) {
-      ship.fireSecondaryWeapon = false;
+      ship.queuedShots = 0;
       ship.firePrimaryWeapon = false;
       ship.specialHeld = false;
       ship.specialPressed = false;
@@ -168,7 +166,11 @@ export class Game {
     if (e.repeat || this.input[key]) return;
     this.input[key] = true;
     // Keep quick taps until the next tick, even if keyup precedes that tick.
-    if (key === "fKey") this.powerupPressed = true;
+    if (key === "fKey") {
+      // Queue distinct presses during cooldown, never spending future pickups.
+      const ship = this.user.userSprite;
+      ship.queuedShots = Math.min(this.user.numPowerups, ship.queuedShots + 1);
+    }
     if (key === "special") this.specialPressed = true;
   }
 
@@ -218,10 +220,9 @@ export class Game {
     const ship = user.userSprite;
     ship.thrustOn = this.input.up;
     ship.firePrimaryWeapon = this.input.spacebar;
-    if (this.powerupPressed) ship.fireSecondaryWeapon = true;
     ship.specialPressed = this.specialPressed;
     ship.specialHeld = this.input.special;
-    this.powerupPressed = this.specialPressed = false;
+    this.specialPressed = false;
 
     // methods from doPlayCycle
     this.cycle++;
@@ -294,7 +295,7 @@ export class Game {
     this.mode = "waiting";
     // refresh the user and other bar
     this.refreshUserBar = true;
-    this.refreshOtherBar = true;
+    this.requestSidebar(true);
   }
 
   init() {
@@ -326,11 +327,10 @@ export class Game {
     this.numPowerups = 0;
     this.flashScreenColor = "black";
 
-    // reset powerups
-    const room = this.gameNetLogic.clientRoomManager.getRoomById(
-      this.gameNetLogic.roomId,
-    );
-    room.resetPowerups();
+    // Clear elimination flags before accepting ship choices for the rematch.
+    for (const id of this.room.userIds) {
+      if (id != null) this.gameNetLogic.clientUserManager.users.get(id).reset();
+    }
 
     this.gameOver = false;
     this.refreshUserBar = true;
@@ -395,7 +395,7 @@ export class Game {
       this.zoomInIntro = Math.min(zoom, this.zoomInIntro + steps * zoom / 50);
       if (this.waitTicks < WAIT_TICKS_PER_DRAW) return;
       this.waitTicks %= WAIT_TICKS_PER_DRAW;
-      this.refreshOtherBar = true;
+      this.requestSidebar();
     } else if (this.mode === "gameOver") {
       this.gameOverCycle += steps;
       if (this.gameOverCycle >= 2 * TICKS_PER_SECOND) this.reset();
@@ -506,28 +506,20 @@ export class Game {
     }
   }
 
-  /**
-   * For the room check all users whether there
-   * is time in the powerupTimeouts matrix
-   * if yes, then redraw the OtherBar
-   */
+  requestSidebar(full = false) {
+    // A later row update must never downgrade a pending layout change.
+    this.refreshOtherBar = true;
+    this.refreshAll ||= full;
+  }
+
   checkSidebar() {
-    const now = this.getTimeElapsed();
-    const room = this.gameNetLogic.clientRoomManager.getRoomById(
-      this.gameNetLogic.roomId,
-    );
-    for (let i = 0; i < room.userIds.length; i++) {
-      if (room.userIds[i] != null) {
-        const user = this.gameNetLogic.clientUserManager.users.get(
-          room.userIds[i],
-        );
-        if (user.offsetCycle > 0) {
-          user.offsetCycle--;
-          user.refresh = this.refreshOtherBar = true;
-        }
-        if (user.timeoutAttacks(now)) {
-          this.refreshOtherBar = true;
-        }
+    for (const id of this.room.userIds) {
+      if (id == null) continue;
+      const user = this.gameNetLogic.clientUserManager.users.get(id);
+      if (user.offsetCycle > 0) {
+        user.offsetCycle--;
+        user.refresh = true;
+        this.requestSidebar();
       }
     }
   }
@@ -551,7 +543,7 @@ export class Game {
         }
       }
     }
-    this.refreshOtherBar = true;
+    this.requestSidebar();
   }
 
   // remove all the zappable sprites on the screen
@@ -1140,8 +1132,6 @@ export class Game {
       return;
     }
     portalSprite.genBadPowerupEffect(powerupType, fromUserId, b2);
-    portalSprite.user.trackAttack(powerupType, this.getTimeElapsed());
-    this.refreshOtherBar = true;
     this.incomingCycle = 40;
     this.incomingIconCycle = 160;
     this.incomingWhoStack[this.incomingIconIndex] = fromUserId;
@@ -1155,10 +1145,11 @@ export class Game {
     }
   }
 
-  usePowerup(powerupType, upgradeLevel, toUserId) {
+  usePowerup(powerupType, upgradeLevel, toUserId, shotId) {
     // stream.writeByte(107);
     const packet = {
       type: "sendPowerup",
+      shotId,
       powerupType,
       toUserId,
       upgradeLevel,
@@ -1194,7 +1185,7 @@ export class Game {
           const select = logic.gamePanel?.roomPanel?.teamSelect;
           if (select) select.value = String(user.teamId);
         }
-        this.refreshAll = true;
+        this.requestSidebar(true);
         break;
       }
       case "startGame":
@@ -1213,8 +1204,16 @@ export class Game {
           if (id == null) return;
           const player = users.get(id);
           player.reset();
+          const selected = gamePacket.shipTypes?.[slot];
+          if (isShipType(selected)) player.shipType = selected;
           if (gamePacket.teams) player.teamId = gamePacket.teams[slot];
         });
+        // A click near the countdown boundary may arrive after the server started.
+        if (this.user.shipType !== this.userShipType && isShipType(this.user.shipType)) {
+          this.userShipType = this.user.shipType;
+          this.user.userSprite.removeSelf();
+          this.spawnShip();
+        }
         this.teamId = users.get(this.gameNetLogic.userId).teamId;
         const opponents = room.userIds.filter((id) =>
           id != null && id !== this.gameNetLogic.userId &&
@@ -1233,7 +1232,7 @@ export class Game {
         // Waiting for opponents must not advance difficulty or spawn timers.
         this.resetClock();
         this.mode = "playing";
-        this.refreshAll = true;
+        this.requestSidebar(true);
         this.refreshUserBar = true;
         this.gameOver = false;
         break;
@@ -1258,7 +1257,7 @@ export class Game {
           return;
         }
         user.readState(gamePacket);
-        this.refreshOtherBar = true;
+        this.requestSidebar();
         break;
       }
 
@@ -1284,6 +1283,7 @@ export class Game {
 
         this.mode = "gameOver";
         this.gameOverCycle = 0;
+        this.requestSidebar(true);
 
         room.userIds.forEach((id, slot) => {
           if (id == null) return;
@@ -1299,7 +1299,6 @@ export class Game {
             const user = this.gameNetLogic.clientUserManager.users.get(id);
             user.gameOver = true;
           });
-          this.refreshAll = true;
         } else {
           // not a team room
           // get the winning user's id
@@ -1332,7 +1331,7 @@ export class Game {
           killer.kills = gamePacket.killCount ?? killer.kills + 1;
           killer.refresh = true;
         }
-        this.refreshOtherBar = true;
+        this.requestSidebar();
         this.refreshUserBar = true;
         destroyedUser.gameOver = true;
         if (destroyedUserId == this.gameNetLogic.userId) {
@@ -1362,7 +1361,6 @@ export class Game {
         // if the current user is not the destination user
         // do not generate the powerup
         if (toUserId != this.gameNetLogic.userId) {
-          this.refreshOtherBar = true;
           return;
         }
 

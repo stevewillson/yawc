@@ -176,15 +176,6 @@ export class ClientRoom {
     return count;
   }
 
-  resetPowerups() {
-    for (let i = 0; i < this.userIds.length; i++) {
-      if (this.userIds[i] != null) {
-        const user = this.clientUserManager.users.get(this.userIds[i]);
-        user.resetPowerups();
-      }
-    }
-  }
-
   // TODO - may be able to remove this
   // TODO - want to use the ClientRoomManager / ClientUserManager for this now
   // setUsers(gamePacket) {

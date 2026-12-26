@@ -97,23 +97,22 @@ test("nuke countdown starts on deployment and advances only with simulation", ()
   assert.equal(nuke.mode, "detonate");
 });
 
-test("attack deadlines survive checks, renew independently and reset in place", () => {
+test("sidebar updates only animate damage and preserve full redraw requests", () => {
   const user = new ClientUser({});
-  const rows = user.powerupTimeouts.slice();
-  user.trackAttack(14, 0);
-  user.trackAttack(18, 0);
-  user.trackAttack(14, 500);
+  const game = Object.assign(Object.create(Game.prototype), {
+    room: { userIds: [null, 1] },
+    gameNetLogic: { clientUserManager: { users: new Map([[1, user]]) } },
+    refreshOtherBar: false,
+  });
   user.refresh = false;
-  assert.equal(user.timeoutAttacks(9999), false);
-  assert.equal(user.refresh, false);
-  assert.equal(user.timeoutAttacks(10000), true);
-  assert.equal(user.refresh, true);
-  assert.equal(user.timeoutAttacks(10001), false);
-  assert.equal(user.timeoutAttacks(10500), true);
-  user.trackAttack(14, 10500);
-  user.resetPowerups();
-  assert.equal(user.timeoutAttacks(30000), false);
-  rows.forEach((row, i) => assert.equal(row, user.powerupTimeouts[i]));
+  game.checkSidebar();
+  assert.equal(game.refreshOtherBar, false);
+  assert.equal(user.powerupTimeouts, undefined);
+  game.requestSidebar(true);
+  user.offsetCycle = 1;
+  game.checkSidebar();
+  assert.equal(user.offsetCycle, 0);
+  assert.ok(user.refresh && game.refreshOtherBar && game.refreshAll);
 });
 
 test("every ship draws its collision polygon without changing heading or bounds", () => {

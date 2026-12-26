@@ -157,6 +157,11 @@ export class BulletSprite extends Sprite {
 
   removeSelf() {
     super.removeSelf();
+    if (this.shotId !== undefined) {
+      this.game.gameNetLogic.network?.sendPacket({
+        type: "discardPowerup", shotId: this.shotId,
+      });
+    }
     if (this.countTowardsQuota) {
       this.game.nBullets--;
     }

@@ -168,6 +168,7 @@ export class GhostPudSprite extends Sprite {
           ) {
             this.game.usePowerup(18, 1, user.userId);
             this.killSelf();
+            return;
           }
         }
       }

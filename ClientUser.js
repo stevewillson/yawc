@@ -21,10 +21,6 @@ export class ClientUser {
     [97, 60],
     [105, 100],
   ];
-  static POWERUP_FIELDS = 6;
-  static POWERUP_LEN = 10;
-  static POWERUP_DISPLAY_TIMEOUT = 10000;
-
   constructor(gameNetLogic) {
     this.gameNetLogic = gameNetLogic;
 
@@ -38,14 +34,6 @@ export class ClientUser {
 
     this.portalSprite = null;
 
-    this.powerups = new Array(5);
-
-    // TEMPORARY used to test powerups
-    this.powerups = [null, null, null, null, null];
-
-    // this.titleBarH = 40;
-    this.powerupTimeouts = Array.from({ length: ClientUser.POWERUP_FIELDS },
-      () => new Array(ClientUser.POWERUP_LEN).fill(0));
     this.colors = new SpriteColors();
     this.reset();
     this.myHeight = 158;
@@ -154,7 +142,6 @@ export class ClientUser {
     this.refresh = true;
     this.offsetCycle = 0;
     this.oldHealth = 100;
-    this.resetPowerups();
     this.gameOver = false;
     if (this.portalSprite != null) {
       this.portalSprite.killSelf();
@@ -315,41 +302,5 @@ export class ClientUser {
       this.portalSprite == null ||
       this.portalSprite.shouldRemoveSelf
     );
-  }
-
-  // Repeated attacks of the same type extend the display deadline.
-  trackAttack(type, now) {
-    if (!Number.isInteger(type) || type < 0) return;
-    const row = this.powerupTimeouts[Math.floor(type / ClientUser.POWERUP_LEN)];
-    if (!row) return;
-    const deadline = now + ClientUser.POWERUP_DISPLAY_TIMEOUT;
-    row[type % ClientUser.POWERUP_LEN] = deadline;
-    this.nextAttackExpiry = Math.min(this.nextAttackExpiry, deadline);
-    this.refresh = true;
-  }
-
-  timeoutAttacks(now) {
-    // Most ticks have no expirations. A renewal can make this check
-    // run early, in which case the scan finds the new earliest deadline.
-    if (now < this.nextAttackExpiry) return false;
-    this.nextAttackExpiry = Infinity;
-    let expired = false;
-    for (const row of this.powerupTimeouts) {
-      for (let j = 0; j < row.length; j++) {
-        if (row[j] > 0 && now >= row[j]) {
-          row[j] = 0;
-          expired = true;
-        } else if (row[j] > 0) {
-          this.nextAttackExpiry = Math.min(this.nextAttackExpiry, row[j]);
-        }
-      }
-    }
-    if (expired) this.refresh = true;
-    return expired;
-  }
-
-  resetPowerups() {
-    this.nextAttackExpiry = Infinity;
-    for (const row of this.powerupTimeouts) row.fill(0);
   }
 }

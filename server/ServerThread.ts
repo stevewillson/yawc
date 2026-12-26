@@ -86,13 +86,30 @@ export class ServerThread {
     this.user = null;
   }
 
-  // receive a user state packet from a client
+  private allowedAttack(type: unknown, room: ServerRoom): type is number {
+    return typeof type === "number" && Number.isInteger(type) &&
+      type >= 6 && type <= (room.allPowerupsAllowed ? 19 : 16);
+  }
+
   receiveUserState(
-    packet: { healthPercent: number; powerups?: unknown[]; shipType: number },
+    packet: { healthPercent: number; powerups?: unknown[]; numPowerups?: number; shipType: number },
   ) {
     if (this.user?.roomId == null || this.user.slot == null) return;
     const { healthPercent, shipType, powerups = [] } = packet;
-    if (!isShipType(shipType)) return;
+    const room = this.server.roomManager.rooms.get(this.user.roomId);
+    if (!room || !isShipType(shipType) || !Number.isFinite(healthPercent) ||
+        healthPercent < 0 || healthPercent > 100 ||
+        !Array.isArray(powerups) || powerups.length > 5) return;
+    const items = powerups.filter(item => item !== null);
+    if (items.some((item, i) => item !== powerups[i]) ||
+        !items.every(item => this.allowedAttack(item, room)) ||
+        (packet.numPowerups !== undefined && packet.numPowerups !== items.length)) return;
+    if (room.status === RoomStatus.PLAYING) {
+      if (!this.user.isAlive || shipType !== this.user.shipType ||
+          !this.user.updateInventory(items)) return;
+    } else if (items.length || healthPercent !== 100) {
+      return;
+    }
     this.user.shipType = shipType;
 
     this.server.broadcastUserState(
@@ -150,7 +167,7 @@ export class ServerThread {
   }
 
   receivePowerup(
-    packet: { powerupType: number; toUserId: string; upgradeLevel?: number },
+    packet: { powerupType: number; toUserId: string; upgradeLevel?: number; shotId?: number },
   ) {
     if (this.user?.roomId == null || this.user.slot == null) return;
     const room = this.server.roomManager.rooms.get(this.user.roomId);
@@ -160,14 +177,17 @@ export class ServerThread {
         (room.isTeamRoom && target.teamId === this.user.teamId)) return;
     // Types 0–5 are local pickups. Only offensive effects travel through portals.
     const powerupType = packet.powerupType;
-    if (!Number.isInteger(powerupType) || powerupType < 6 || powerupType > 19) return;
+    if (!this.allowedAttack(powerupType, room) ||
+        !this.user.consumeAttack(powerupType, packet.shotId)) return;
     const toUserId = packet.toUserId;
     // Only Ghost Pud uses the upgrade as an additional enemy count.
-    const level = packet.upgradeLevel ?? 0;
+    // Redirected Ghost Puds always use the single-upgrade variant.
+    const level = packet.shotId === undefined ? 1 : packet.upgradeLevel ?? 0;
     const upgradeLevel = powerupType === 18 && Number.isInteger(level) &&
         level >= 0 && level <= 2
       ? level
       : 0;
+    target.receiveAttack(powerupType, upgradeLevel);
     this.server.broadcastPowerup(
       this.user.roomId,
       powerupType,
@@ -458,6 +478,9 @@ export class ServerThread {
     if (!room) return;
     const packet = {
       type: "startGame",
+      shipTypes: room.userIds.map(id =>
+        id == null ? null : this.server.userManager.users.get(id)?.shipType ?? null
+      ),
       teams: this.teamSlots(room),
       roomId,
     };
@@ -693,7 +716,19 @@ export class ServerThread {
         break;
       }
 
-      // get a 'sendPowerup' message from the client
+      case "launchPowerup": {
+        if (this.user?.roomId && this.user.isAlive &&
+            this.server.roomManager.rooms.get(this.user.roomId)?.status === RoomStatus.PLAYING) {
+          this.user.launch(packetJSON.shotId);
+        }
+        break;
+      }
+
+      case "discardPowerup": {
+        this.user?.discardShot(packetJSON.shotId);
+        break;
+      }
+
       case "sendPowerup": {
         // case 107:
         this.receivePowerup(packetJSON);

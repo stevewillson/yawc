@@ -102,6 +102,7 @@ test("team changes reach client and balanced games require equal teams", async (
   d.receiveChangeTeam({ teamId: Team.BLUETEAM });
   const user = { userId: d.user.userId };
   const game = {
+    requestSidebar: Game.prototype.requestSidebar,
     gameNetLogic: {
       userId: user.userId,
       roomId: room.roomId,
@@ -147,6 +148,7 @@ test("team result synchronizes the client scoreboard and winner label", async ()
     [a, b, c].map((client) => [client.user.userId, { wins: 0 }]),
   );
   const game = {
+    requestSidebar: Game.prototype.requestSidebar,
     gameNetLogic: {
       roomId: room.roomId,
       clientUserManager: { users },
@@ -202,7 +204,7 @@ test("environmental deaths, self eliminations and empty slots earn no kills", as
 });
 
 test("a delayed room scoreboard cannot overwrite a different room", () => {
-  const logic = new GameNetLogic({ roomPanel: { game: {} } });
+  const logic = new GameNetLogic({ roomPanel: { game: Object.create(Game.prototype) } });
   logic.roomId = "current";
   logic.clientRoomManager.rooms.push({
     roomId: "current",
@@ -220,6 +222,12 @@ test("a delayed room scoreboard cannot overwrite a different room", () => {
   assert.deepEqual([user.wins, user.kills], [2, 5]);
 });
 
+function launch(client, type, shotId) {
+  client.receiveUserState({ healthPercent: 100, shipType: client.user.shipType, powerups: [type] });
+  client.processPackets(JSON.stringify({ type: "launchPowerup", shotId }));
+  client.receiveUserState({ healthPercent: 100, shipType: client.user.shipType, powerups: [] });
+}
+
 test("Ghost Pud upgrades reach recipients and unsupported levels default to zero", async () => {
   const { clients: [sender, recipient], start } = fixture(2);
   await start();
@@ -234,8 +242,10 @@ test("Ghost Pud upgrades reach recipients and unsupported levels default to zero
       [14, 2, 0],
     ]
   ) {
+    const shotId = recipient.packets.length;
+    launch(sender, powerupType, shotId);
     sender.receivePowerup({
-      powerupType,
+      shotId, powerupType,
       upgradeLevel,
       toUserId: recipient.user.userId,
     });
@@ -260,10 +270,11 @@ test("invalid ship IDs never reach other players or overwrite the last valid cho
 test("attacks require a live opponent in the same active room", async () => {
   const { clients: [a, b, c], start, room } = fixture(3);
   const attack = (powerupType = 14, toUserId = b.user.userId) =>
-    a.receivePowerup({ powerupType, toUserId });
+    a.receivePowerup({ powerupType, toUserId, shotId: 1 });
   const received = () => b.packets.filter(p => p.type === "receivePowerup").length;
   attack();
   await start();
+  launch(a, 14, 1);
   for (const type of [0, 5, 20, -1, 6.5, "6", null]) attack(type);
   attack(6, a.user.userId);
   attack(6, "absent");
@@ -275,8 +286,101 @@ test("attacks require a live opponent in the same active room", async () => {
   room.isTeamRoom = false;
   attack();
   assert.equal(received(), 1);
+  launch(a, 14, 1);
   b.receiveUserDestroyed({});
   attack();
   b.receivePowerup({ powerupType: 14, toUserId: a.user.userId });
   assert.equal(received(), 1);
+});
+
+test("round start restores slot selections after an elimination and locks active hulls", async () => {
+  const { clients: [a, b], start, tick } = fixture(2);
+  await start();
+  a.receiveUserDestroyed({});
+  await tick();
+  a.receiveUserState({ healthPercent: 100, shipType: 6 });
+  await start();
+  assert.deepEqual(b.packets.at(-1).shipTypes, [6, 1, null, null]);
+  const before = b.packets.length;
+  a.receiveUserState({ healthPercent: 100, shipType: 2 });
+  assert.equal(a.user.shipType, 6);
+  assert.equal(b.packets.length, before);
+});
+
+test("health and inventory snapshots must respect capacity, room rules and stack order", async () => {
+  const { clients: [a, b], start, room } = fixture(2);
+  room.allPowerupsAllowed = false;
+  await start();
+  const state = data => a.receiveUserState({ healthPercent: 100, shipType: 1, ...data });
+  const before = b.packets.length;
+  for (const healthPercent of [-1, 101, NaN, Infinity, null, "50"]) state({ healthPercent });
+  for (const powerups of [null, {}, [6, 7, 8, 9, 10, 11], [6, null, 7],
+    [5], [17], [18], [19], [20], [6.5], ["6"]]) state({ powerups });
+  state({ powerups: [6], numPowerups: 2 });
+  assert.equal(b.packets.length, before);
+  state({ healthPercent: 42.5, powerups: [16, 7, null, null, null], numPowerups: 2 });
+  state({ powerups: [16] });
+  state({ powerups: [7, 16] });
+  assert.equal(b.packets.length, before + 1);
+  assert.equal(b.packets.at(-1).healthPercent, 42.5);
+});
+
+test("portal delivery spends one matching launch or redirect and expires at round end", async () => {
+  const { clients: [a, b], start, tick } = fixture(2);
+  await start();
+  const send = (type, shotId) => a.receivePowerup({
+    toUserId: b.user.userId, powerupType: type, shotId,
+  });
+  const count = client => client.packets.filter(p => p.type === "receivePowerup").length;
+  send(14, 1);
+  send(14);
+  launch(a, 14, 1);
+  send(6, 1);
+  assert.equal(count(b), 0);
+  send(14, 1);
+  send(14, 1);
+  assert.equal(count(b), 1);
+  for (let i = 0; i < 2; i++) b.receivePowerup({ powerupType: 14, toUserId: a.user.userId });
+  assert.equal(count(b), 2);
+  launch(a, 6, 2);
+  a.processPackets(JSON.stringify({ type: "discardPowerup", shotId: 2 }));
+  send(6, 2);
+  assert.equal(count(b), 2);
+  launch(a, 18, 3);
+  b.receiveUserDestroyed({});
+  await tick();
+  await start();
+  send(18, 3);
+  send(14);
+  assert.equal(count(b), 2);
+});
+
+test("roster changes always clear stale rows, even when the remaining users are clean", () => {
+  const game = Object.create(Game.prototype);
+  const logic = new GameNetLogic({ roomPanel: { game } });
+  logic.userId = "local";
+  logic.roomId = "room";
+  const remote = { roomId: "room" };
+  logic.clientUserManager.users.set("remote", remote);
+  // Isolate packet handling from the lobby DOM.
+  for (const manager of [logic.clientUserManager, logic.clientRoomManager]) {
+    manager.addUserToRoom = manager.removeUserFromRoom = () => {};
+  }
+  for (const type of ["joinRoom", "leaveRoom"]) {
+    game.refreshAll = game.refreshOtherBar = false;
+    logic.processPackets(JSON.stringify({ type, roomId: "room", userId: "remote", slot: 1 }));
+    assert.ok(game.refreshAll && game.refreshOtherBar);
+  }
+});
+
+test("Ghost Pud redirects are limited to the number of enemies received", async () => {
+  const { clients: [a, b], start } = fixture(2);
+  await start();
+  launch(a, 18, 1);
+  a.receivePowerup({ powerupType: 18, shotId: 1, upgradeLevel: 2, toUserId: b.user.userId });
+  for (let i = 0; i < 4; i++) {
+    b.receivePowerup({ powerupType: 18, upgradeLevel: 2, toUserId: a.user.userId });
+  }
+  const attacks = a.packets.filter(p => p.type === "receivePowerup" && p.fromUserId === b.user.userId);
+  assert.deepEqual(attacks.map(p => p.b2), [1, 1, 1]);
 });
