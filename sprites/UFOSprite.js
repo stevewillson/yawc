@@ -77,7 +77,7 @@ export class UFOSprite extends Sprite {
   setCollided(collided) {
     super.setCollided(collided);
     if (this.shouldRemoveSelf) {
-      this.killSelf(20, 10);
+      this.killSelf();
       PowerupSprite.genPowerup(this.x, this.y, this.game).addSelf();
       PowerupSprite.genPowerup(this.x, this.y, this.game).addSelf();
     }

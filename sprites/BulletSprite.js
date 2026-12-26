@@ -115,6 +115,7 @@ export class BulletSprite extends Sprite {
   }
 
   setCollided(collided) {
+    if (this.shouldRemoveSelf) return;
     // Wormholes absorb bullets even though they deal zero hull damage.
     if (collided.spriteName === "wh") this.shouldRemoveSelf = true;
     super.setCollided(collided);
@@ -148,14 +149,13 @@ export class BulletSprite extends Sprite {
     }
   }
 
-  // TODO update to use the userId
-  // actually, just use a high slot right now
-  setSentByEnemy(slot, powerupShipType) {
-    this.slot = slot;
+  setSentByEnemy(source, powerupShipType) {
+    this.inheritOwner(source);
     this.powerupShipType = powerupShipType;
   }
 
   removeSelf() {
+    if (!this.game.allSprites.has(this.spriteId)) return;
     super.removeSelf();
     if (this.shotId !== undefined) {
       this.game.gameNetLogic.network?.sendPacket({

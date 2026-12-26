@@ -39,7 +39,7 @@ export class ClientUser {
     this.myHeight = 158;
     this.userHeight = 60;
 
-    this.roomId = undefined;
+    this.roomId = null;
     this.rank = undefined;
     this.icons = undefined;
     this.clan = undefined;
@@ -54,7 +54,7 @@ export class ClientUser {
     this.healthPercent = undefined;
     this.color = undefined;
     this.oldHealth = undefined;
-    this.slot = undefined;
+    this.slot = null;
     this.userSprite = undefined;
   }
 
@@ -80,11 +80,7 @@ export class ClientUser {
     this.isInARoom = false;
     this.roomId = null;
 
-    // TODO - need to find a way to clear the slot without
-    // breaking the color array lookups
-    // this.slot = null;
-    this.slot = 8;
-    // color is based off slot
+    this.slot = null;
     this.color = null;
   }
 

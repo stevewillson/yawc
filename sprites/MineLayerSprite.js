@@ -54,7 +54,7 @@ export class MineLayerSprite extends Sprite {
   setCollided(collided) {
     super.setCollided(collided);
     if (this.shouldRemoveSelf) {
-      this.killSelf(10, 20);
+      this.killSelf();
       PowerupSprite.genPowerup(this.x, this.y, this.game).addSelf();
       PowerupSprite.genPowerup(this.x, this.y, this.game).addSelf();
     }
@@ -72,10 +72,8 @@ export class MineLayerSprite extends Sprite {
     }
     if (this.spriteCycle % 50 == 0) {
       let mineSprite = new MineSprite(this.x, this.y, this.game);
-      // get the user in the slot
-      // const user = this.game.user;
-      // get the user that sent the mine layer
-      mineSprite.setUser(this.slot);
+      mineSprite.inheritOwner(this);
+      mineSprite.color = this.color;
       mineSprite.spriteCycle = 20;
       mineSprite.addSelf();
     }

@@ -1,4 +1,15 @@
+import { RoomStatus } from "./RoomStatus.js";
+import { isShipType } from "./ShipType.js";
 import { ClientRoom } from "./ClientRoom.js";
+
+// New listings can arrive in any live phase. Subsequent broadcasts must follow
+// the server's round transitions, including cancellation during the countdown.
+const transitions = new Map([
+  [RoomStatus.IDLE, [RoomStatus.COUNTDOWN]],
+  [RoomStatus.COUNTDOWN, [RoomStatus.IDLE, RoomStatus.PLAYING]],
+  [RoomStatus.PLAYING, [RoomStatus.GAMEOVER]],
+  [RoomStatus.GAMEOVER, [RoomStatus.IDLE]],
+]);
 
 export class ClientRoomManager {
   gameNetLogic;
@@ -16,41 +27,28 @@ export class ClientRoomManager {
   }
 
   addRoom(roomPacket) {
-    // create a new room
-    // check if the room already exists by roomId
-    if (this.roomIndex(roomPacket.roomId) == -1) {
-      // the room is not found
-      // just use a room object to create a new room, we received one from the server
-      let clientRoom = new ClientRoom(this, roomPacket);
+    if (!roomPacket) return;
+    const { roomId, userIds, numSlots } = roomPacket;
+    if (typeof roomId !== "string" || !roomId || this.getRoomById(roomId) ||
+        !transitions.has(roomPacket.status ?? RoomStatus.IDLE) ||
+        ![4, 8].includes(numSlots) || !Array.isArray(userIds) || userIds.length !== numSlots) return;
 
-      // add the room to the sorted order,
-      // how should rooms be sorted?
-      this.rooms.push(clientRoom);
-      // this.addSortedElement(newRoom);
+    // Reject inconsistent snapshots before ClientRoom initializes the first player.
+    const users = this.gameNetLogic.clientUserManager.users;
+    const members = userIds.filter(id => id !== null);
+    if (roomPacket.teams !== undefined && (!Array.isArray(roomPacket.teams) ||
+        roomPacket.teams.length !== numSlots ||
+        roomPacket.teams.some(team => ![0, 1, 2].includes(team)))) return;
+    if (new Set(members).size !== members.length ||
+        members.some(id => !users.has(id) || users.get(id).roomId != null)) return;
 
-      // add the room to the RoomListPanel as well
-      // TODO
-      let roomListPanelDiv = document.getElementById("roomListPanelDiv");
-      roomListPanelDiv.appendChild(clientRoom.toHtml());
-
-      // go through the userlist and add the user's to the room
-      for (let i = 0; i < roomPacket.userIds.length; i++) {
-        const user = this.gameNetLogic.clientUserManager.users.get(
-          roomPacket.userIds[i],
-        );
-        if (user != undefined && user != null) {
-          this.addUserToRoom(
-            roomPacket.roomId,
-            user.userId,
-            i,
-            user.shipType,
-            user.teamId,
-          );
-        }
-      }
-
-      return clientRoom;
+    const room = new ClientRoom(this, roomPacket);
+    this.rooms.push(room);
+    document.getElementById("roomListPanelDiv").appendChild(room.toHtml());
+    for (const id of members) {
+      document.getElementById(id).cells[2].textContent = String(this.rooms.length - 1);
     }
+    return room;
   }
 
   removeRoom(targetRoomId) {
@@ -70,68 +68,46 @@ export class ClientRoomManager {
   }
 
   getRoomById(roomId) {
-    for (let i = 0; i < this.rooms.length; i++) {
-      if (this.rooms[i].roomId == roomId) {
-        return this.rooms[i];
-      }
+    for (const room of this.rooms) {
+      if (room.roomId === roomId) return room;
     }
     return null;
   }
 
-  // set when the room status is changing
-  // to playing, countdown ...
   setRoomStatus(roomId, status, countdown) {
-    // TODO - what status are we setting
     const room = this.getRoomById(roomId);
-    if (room != null) {
-      room.setStatus(status, countdown);
-    }
+    if (!room) return false;
+    if (status !== RoomStatus.DELETE && status !== room.status &&
+        !transitions.get(room.status)?.includes(status)) return false;
+    room.setStatus(status, countdown);
+    return true;
   }
 
   roomIndex(roomId) {
-    for (let i = 0; i < this.rooms.length; i++) {
-      if (this.rooms[i].roomId == roomId) {
-        return i;
-      }
-    }
-    return -1;
-  }
-
-  getRoomById(roomId) {
-    let room = null;
-    for (let i = 0; i < this.rooms.length; i++) {
-      if (this.rooms[i].roomId == roomId) {
-        room = this.rooms[i];
-      }
-    }
-    return room;
+    return this.rooms.findIndex(room => room.roomId === roomId);
   }
 
   addUserToRoom(roomId, userId, slot, shipType, teamId) {
-    // get the room by roomId
     const room = this.getRoomById(roomId);
-    if (room != null) {
-      room.addUser(userId, slot);
+    const user = this.gameNetLogic.clientUserManager.users.get(userId);
+    if (!room || room.status !== RoomStatus.IDLE || !user || user.roomId != null ||
+        !isShipType(shipType) || (room.isTeamRoom ? ![1, 2].includes(teamId) : teamId !== 0) ||
+        !room.addUser(userId, slot)) return false;
 
-      // update the roomId for the user here?
-      const user = this.gameNetLogic.clientUserManager.users.get(userId);
-
-      // update the room slot element
-      const roomSlotElement = document.getElementById(`${roomId}-slot${slot}`);
-      roomSlotElement.textContent = user.username;
-      roomSlotElement.style.backgroundColor = "#FFFF00";
-
-      const row = document.getElementById(userId);
-      row.cells[2].textContent = String(this.roomIndex(roomId));
-    }
+    this.gameNetLogic.clientUserManager.addUserToRoom(roomId, userId, slot, shipType, teamId);
+    const cell = document.getElementById(`${roomId}-slot${slot}`);
+    cell.textContent = user.username;
+    cell.style.backgroundColor = "#FFFF00";
+    return true;
   }
 
   // call this from the gameNetLogic
   removeUserFromRoom(userId) {
     // get the room the user is currently in
     const user = this.gameNetLogic.clientUserManager.users.get(userId);
-    // the user's roomId is null at this time, why?
+    if (user?.roomId == null) return;
     const room = this.getRoomById(user.roomId);
+    if (room?.getUserId(user.slot) !== userId) return;
 
     // also set the html of the room?
     const roomSlotElement = document.getElementById(
@@ -143,6 +119,7 @@ export class ClientRoomManager {
     roomSlotElement.style.backgroundColor = "";
 
     room.removeUser(userId);
+    this.gameNetLogic.clientUserManager.removeUserFromRoom(userId);
 
     // check if there are any other usres in the room
     // if not, then remove the room

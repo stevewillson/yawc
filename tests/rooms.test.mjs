@@ -366,7 +366,7 @@ test("roster changes always clear stale rows, even when the remaining users are 
   logic.clientUserManager.users.set("remote", remote);
   // Isolate packet handling from the lobby DOM.
   for (const manager of [logic.clientUserManager, logic.clientRoomManager]) {
-    manager.addUserToRoom = manager.removeUserFromRoom = () => {};
+    manager.addUserToRoom = manager.removeUserFromRoom = () => true;
   }
   for (const type of ["joinRoom", "leaveRoom"]) {
     game.refreshAll = game.refreshOtherBar = false;
@@ -423,4 +423,45 @@ test("late join updates stale teams and ships before the countdown", () => {
   logic.processPackets(JSON.stringify(c.packets.at(-1)));
   assert.deepEqual([player.teamId, player.shipType], [Team.BLUETEAM, 7]);
   assert.equal(local.shipType, 3);
+});
+
+test("a disconnect during countdown cancels the start without leaving stale membership", async () => {
+  const { clients: [a, b], room, tick } = fixture(2);
+  a.receiveStartGame(room);
+  b.socket.onclose();
+  await tick();
+  assert.equal(room.status, "idle");
+  assert.equal(room.numUsers(), 1);
+  assert.equal(room.userIds[1], null);
+  assert.equal(a.packets.some(p => p.type === "startGame"), false);
+});
+
+test("malformed elimination credit cannot prevent the death being recorded", async () => {
+  const { clients: [a, b], room, start } = fixture(2);
+  await start();
+  a.processPackets(JSON.stringify({ type: "userDestroyed", killedBy: { toString: null } }));
+  assert.equal(room.status, "gameOver");
+  assert.equal(room.winnerSlot, 1);
+  assert.equal(b.packets.find(p => p.type === "userDestroyed").killerSlot, null);
+  assert.deepEqual(room.kills, [0, 0, 0, 0]);
+});
+
+test("an eliminated opponent can earn credit for a projectile still in flight", async () => {
+  const { clients: [a, b, c], room, start } = fixture(3);
+  await start();
+  a.receiveUserDestroyed({ killedBy: null });
+  b.receiveUserDestroyed({ killedBy: 0 });
+  assert.equal(room.kills[0], 1);
+  assert.equal(room.winnerSlot, c.user.slot);
+});
+
+test("a round without a surviving side displays a draw", () => {
+  for (const isTeamRoom of [false, true]) {
+    const room = { userIds: [] };
+    const game = Object.assign(Object.create(Game.prototype), {
+      gameNetLogic: { clientRoomManager: { getRoomById: () => room } },
+    });
+    game.handleGamePacket({ type: "gameEnd", isTeamRoom, winnerSlot: -1 });
+    assert.equal(game.winningUserString, "DRAW");
+  }
 });

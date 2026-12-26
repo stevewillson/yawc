@@ -107,12 +107,7 @@ export class WallCrawlerSprite extends Sprite {
         1,
       );
 
-      // TODO - find a way to use a computer
-      // userId or a slot number
-      // const user = this.game.gameNetLogic.clientUserManager.users.get(
-      //   room.userIds[i]
-      // );
-      bulletSprite.setSentByEnemy(this.slot, 15);
+      bulletSprite.setSentByEnemy(this, 15);
       const calcLead = this.calcLead();
       bulletSprite.setVelocity(
         6 * WHUtil.scaleVector(calcLead.x, calcLead.y),
@@ -149,7 +144,7 @@ export class WallCrawlerSprite extends Sprite {
   setCollided(collided) {
     super.setCollided(collided);
     if (this.shouldRemoveSelf) {
-      this.killSelf(30, 30);
+      this.killSelf();
       PowerupSprite.genPowerup(this.x, this.y, this.game).addSelf();
     }
   }

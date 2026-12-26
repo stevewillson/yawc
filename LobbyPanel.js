@@ -1,3 +1,4 @@
+import { MAX_PASSWORD } from "./Protocol.js";
 // import { RoomListPanel from "./RoomListPanel.js";
 import { ChatPanel } from "./ChatPanel.js";
 import { RoomListPanel } from "./RoomListPanel.js";
@@ -150,7 +151,7 @@ export class LobbyPanel {
           <option value="solo">Free for all</option><option value="teams">Teams</option>
           <option value="balanced">Balanced teams</option>
         </select></label>
-        <label>Room password (optional) <input name="password" type="password" autocomplete="new-password"></label>
+        <label>Room password (optional) <input name="password" maxlength="${MAX_PASSWORD}" type="password" autocomplete="new-password"></label>
         <div><button value="create">Create</button> <button value="cancel">Cancel</button></div>
       </form>`;
     createRoomOptionsButton.onclick = () => dialog.showModal();

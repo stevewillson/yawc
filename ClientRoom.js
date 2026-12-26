@@ -2,7 +2,7 @@ export class ClientRoom {
   constructor(clientRoomManager, roomPacket) {
     this.clientRoomManager = clientRoomManager;
     this.clientUserManager = clientRoomManager.gameNetLogic.clientUserManager;
-    this.userIds = roomPacket.userIds;
+    this.userIds = roomPacket.userIds.slice();
     this.roomId = roomPacket.roomId;
     this.numSlots = roomPacket.numSlots;
 
@@ -20,10 +20,7 @@ export class ClientRoom {
     this.countdown = undefined;
     this.options = undefined;
 
-    // set that each of the users listed in the userIds array is in the room
-    // I expect that we receive userInfo packets before creating the user for the room
-    // if there is no user, we may need to make a 'partial user' set the slot, and then update
-    // the user's info when we receive a userInfo
+    // The manager validates the entire snapshot before changing any membership.
     for (let i = 0; i < this.userIds.length; i++) {
       if (this.userIds[i] != null) {
         const user = this.clientUserManager.users.get(roomPacket.userIds[i]);
@@ -122,14 +119,16 @@ export class ClientRoom {
   }
 
   addUser(userId, slot) {
-    // TODO - check if the slot is empty?
+    if (!userId || !Number.isInteger(slot) || slot < 0 || slot >= this.userIds.length ||
+        this.userIds[slot] != null || this.userIds.includes(userId)) return false;
     this.userIds[slot] = userId;
+    return true;
   }
 
   // remove the user from the room
   removeUser(userId) {
     for (let i = 0; i < this.userIds.length; i++) {
-      if (this.userIds[i] == userId) {
+      if (userId != null && this.userIds[i] === userId) {
         this.userIds[i] = null;
         return i;
       }
@@ -158,7 +157,7 @@ export class ClientRoom {
 
   getSlot(userId) {
     for (let i = 0; i < this.userIds.length; i++) {
-      if (this.userIds[i] == userId) {
+      if (userId != null && this.userIds[i] === userId) {
         return i;
       }
     }

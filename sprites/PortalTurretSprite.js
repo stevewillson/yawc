@@ -85,7 +85,7 @@ export class PortalTurretSprite extends Sprite {
   behave() {
     super.behave();
     if (this.portal.shouldRemoveSelf) {
-      this.killSelf(this.x, this.y);
+      this.killSelf();
       return;
     }
     this.handleOrbit();
@@ -134,7 +134,7 @@ export class PortalTurretSprite extends Sprite {
           this.color,
           1,
         );
-        bulletSprite.setSentByEnemy(this.slot, 7);
+        bulletSprite.setSentByEnemy(this, 7);
         bulletSprite.setVelocity(
           8 * WHUtil.scaleVector(calcLead.x, calcLead.y),
           8 * WHUtil.scaleVector(calcLead.y, calcLead.x),
@@ -147,7 +147,7 @@ export class PortalTurretSprite extends Sprite {
   setCollided(collided) {
     super.setCollided(collided);
     if (this.shouldRemoveSelf) {
-      this.killSelf(20, 10);
+      this.killSelf();
       PowerupSprite.genPowerup(this.x, this.y, this.game).addSelf();
       PowerupSprite.genPowerup(this.x, this.y, this.game).addSelf();
     }

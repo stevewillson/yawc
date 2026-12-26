@@ -63,7 +63,7 @@ export class GunshipSprite extends Sprite {
           this.color,
           1,
         );
-        bulletSprite.setSentByEnemy(this.slot, 12);
+        bulletSprite.setSentByEnemy(this, 12);
         let calcLead = this.calcLead();
         bulletSprite.setVelocity(
           6 * WHUtil.scaleVector(calcLead.x, calcLead.y),
@@ -150,7 +150,7 @@ export class GunshipSprite extends Sprite {
   setCollided(collided) {
     super.setCollided(collided);
     if (this.shouldRemoveSelf) {
-      this.killSelf(20, 10);
+      this.killSelf();
       PowerupSprite.genPowerup(this.x, this.y, this.game).addSelf();
       PowerupSprite.genPowerup(this.x, this.y, this.game).addSelf();
       PowerupSprite.genPowerup(this.x, this.y, this.game).addSelf();

@@ -150,3 +150,21 @@ test("mine layers reuse their local octagon while collision bounds move", () => 
   assert.equal(layer.polygon, polygon);
   assert.equal(layer.getShapeRect().x, 115);
 });
+
+test("a mine inherits its layer's original identity even after the slot changes", () => {
+  const { game } = match();
+  game.room = { userIds: [1, "original"] };
+  game.gameNetLogic.clientUserManager.users.set("original", { slot: 1 });
+  const layer = new MineLayerSprite(100, 200, game);
+  layer.setUser("original");
+  game.room.userIds[1] = "replacement";
+  game.gameNetLogic.clientUserManager.users.delete("original");
+  layer.directionalCycles = 100;
+  layer.spriteCycle = 49;
+  layer.behave();
+  const [mine] = game.badGuys.values();
+  assert.equal(mine.ownerId, "original");
+  assert.equal(mine.slot, 1);
+  assert.equal(mine.color, layer.color);
+  assert.equal(mine.attackerSlot(), null);
+});

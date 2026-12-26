@@ -154,3 +154,84 @@ test("legacy clients cannot enter a round without the launch protocol", () => {
   client.login("Ada", PROTOCOL_VERSION);
   assert.equal(client.packets[1].type, "loginSuccess");
 });
+
+test("failed creator placement rolls back without publishing a room", () => {
+  const { server, connect } = setup();
+  const a = connect();
+  a.login("Ada");
+  server.roomManager.addUserToRoom = () => -1;
+  a.send("createRoom");
+  assert.equal(server.roomManager.rooms.size, 0);
+  assert.equal(a.packets.some(p => ["roomInfo", "joinRoom"].includes(p.type)), false);
+});
+
+test("room options and private passwords require the correct wire types", () => {
+  const { server, connect } = setup();
+  const a = connect(), b = connect();
+  a.login("Ada");
+  b.login("Ben");
+  for (const fields of [
+    { isBigRoom: "false" }, { boardSize: 4 }, { hasPassword: true },
+    { hasPassword: true, password: null }, { password: "unmarked" },
+    { isBalancedRoom: true, isTeamRoom: false },
+  ]) {
+    a.send("createRoom", fields);
+    assert.equal(server.roomManager.rooms.size, 0);
+  }
+  a.send("createRoom", { hasPassword: true, password: "123" });
+  const [room] = server.roomManager.rooms.values();
+  assert.equal(a.packets.find(p => p.type === "roomInfo").room.userIds[0], a.packets[0].userId);
+  b.send("joinRoom", { roomId: room.roomId, password: 123 });
+  assert.equal(room.numUsers(), 1);
+  b.send("joinRoom", { roomId: room.roomId, password: "123" });
+  assert.equal(room.numUsers(), 2);
+});
+
+test("duplicate membership and stale removals cannot change the active room", () => {
+  const { server, connect } = setup();
+  const a = connect(), b = connect();
+  a.login("Ada");
+  b.login("Ben");
+  for (let i = 0; i < 4; i++) {
+    a.send("createRoom");
+    b.send("createRoom");
+    const [room, other] = server.roomManager.rooms.values();
+    const id = a.packets[0].userId;
+    assert.equal(room.addUser(id), -1);
+    server.roomManager.removeUserFromRoom(other.roomId, id);
+    assert.equal(server.userManager.users.get(id).roomId, room.roomId);
+    a.send("joinRoom", { roomId: other.roomId, password: "" });
+    assert.equal(other.numUsers(), 1);
+    a.send("leaveRoom");
+    a.send("leaveRoom");
+    b.send("leaveRoom");
+    assert.equal(server.roomManager.rooms.size, 0);
+  }
+});
+
+test("invalid names, oversized packets and idle game events are rejected", () => {
+  const { connect } = setup();
+  const a = connect();
+  a.login("a".repeat(33));
+  assert.equal(a.packets[0].type, "loginFailure");
+  a.login("Ada");
+  a.send("createRoom");
+  const count = a.packets.length;
+  a.send("lobbyMessage", { message: "x", padding: " ".repeat(16384) });
+  a.send("privateMessage", { message: "x", toUserId: "unknown" });
+  a.send("userEvent", { eventString: "idle" });
+  assert.equal(a.packets.length, count);
+});
+
+test("excessive bursts disconnect only the flooding client and release its room", async () => {
+  const { server, connect } = setup();
+  const a = connect(), b = connect();
+  a.login("Ada");
+  b.login("Ben");
+  a.send("createRoom");
+  for (let i = 0; i < 1000; i++) a.send("noop");
+  await Promise.resolve();
+  assert.equal(server.clients.size, 1);
+  assert.equal(server.roomManager.rooms.size, 0);
+  assert.equal(b.packets.filter(p => p.type === "logout").length, 1);
+});

@@ -586,13 +586,17 @@ export class UserSprite extends Sprite {
   }
 
   setCollided(collided) {
+    if (this.shouldRemoveSelf) return;
     let health = this.health;
     super.setCollided(collided);
     if (this.shouldRemoveSelf) {
       // the sprite was killed
-      const killerSlot = collided.color != null ? collided.slot : null;
+      const killerSlot = collided.attackerSlot();
       if (killerSlot != null) {
         this.game.sendEvent("killed by " + this.game.room.getUser(killerSlot));
+      } else if (collided.ownerId == null && collided.color != null) {
+        // Keep the computer in the kill feed without sending a player slot.
+        this.game.sendEvent("killed by COMPUTER");
       }
       new ExplosionSprite(this.x, this.y, this.game, this.user.slot).addSelf();
       new ShrapnelSprite(
@@ -618,7 +622,7 @@ export class UserSprite extends Sprite {
       this.strDamagedByUser = null;
       this.damagingPowerup = undefined;
       this.lostHealth = health - this.health;
-      if (collided.color != null && collided.sentByUser) {
+      if (collided.sentByUser && collided.attackerSlot() != null) {
         // set the username for the damaging user
         this.strDamagedByUser = this.game.room.getUser(collided.slot);
         this.damagingPowerup = collided.powerupType;
@@ -761,6 +765,7 @@ export class UserSprite extends Sprite {
       );
       // One secondary launch per tick. Record it before a possible same-tick
       // portal hit and before the end-of-tick inventory snapshot.
+      bulletSprite.setUser(this.user.userId);
       bulletSprite.shotId = this.game.cycle;
       this.game.gameNetLogic.network?.sendPacket({
         type: "launchPowerup", shotId: bulletSprite.shotId,
