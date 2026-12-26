@@ -13,6 +13,16 @@ from pathlib import Path
 from browser import StaticHandler, sync_playwright
 
 
+def check_results(results, reference):
+    """Check deterministic outcomes independently of machine-dependent timings."""
+    for scene, expected in reference.items():
+        if scene not in results:
+            raise ValueError(f"Missing benchmark scene: {scene}")
+        hits = results[scene].get("hits")
+        if hits != expected.get("hits"):
+            raise ValueError(f"{scene}: expected {expected.get('hits')} hits, got {hits}")
+
+
 def measure(runs):
     with ThreadingHTTPServer(("127.0.0.1", 0), StaticHandler) as http, sync_playwright() as pw:
         threading.Thread(target=http.serve_forever, daemon=True).start()
@@ -30,10 +40,10 @@ def measure(runs):
             browser.close()
             http.shutdown()
 
+    for run in samples[1:]:
+        check_results(run, samples[0])
     results = {}
     for scene, initial in samples[0].items():
-        if any(run[scene].get("hits") != initial.get("hits") for run in samples):
-            raise ValueError(f"Inconsistent hit counts for {scene}")
         results[scene] = {
             key: statistics.median(run[scene][key] for run in samples)
             for key in initial
@@ -49,17 +59,18 @@ def measure(runs):
 
 def report(current, baseline):
     print(f"Chromium {current['browser']} on {current['platform']}, {current['runs']} runs")
-    print("Scene | median ms | p95 ms | hits | median change")
+    print("Scene | median ms | p95 ms | hits | median change | p95 change")
     for scene, values in current["results"].items():
         previous = baseline.get("results", {}).get(scene, {})
-        change = "n/a"
-        if previous.get("medianMs"):
-            delta = values["medianMs"] / previous["medianMs"] - 1
-            change = f"{delta:+.1%}" + (" (investigate)" if delta > 0.10 else "")
-            if values.get("hits") != previous.get("hits"):
-                change = "hit count changed"
+        changes = []
+        for metric in ("medianMs", "p95Ms"):
+            if not previous.get(metric):
+                changes.append("n/a")
+                continue
+            ratio = values[metric] / previous[metric]
+            changes.append(f"{ratio - 1:+.1%}" + (" (investigate)" if ratio > 1.1 else ""))
         print(f"{scene} | {values['medianMs']:.3f} | {values['p95Ms']:.3f} | "
-              f"{values.get('hits', '-')} | {change}")
+              f"{values.get('hits', '-')} | {changes[0]} | {changes[1]}")
 
 
 if __name__ == "__main__":
@@ -75,3 +86,5 @@ if __name__ == "__main__":
     report(current, baseline)
     if args.output:
         args.output.write_text(json.dumps(current, indent=2) + "\n")
+    if args.compare:
+        check_results(current["results"], baseline["results"])

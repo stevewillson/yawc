@@ -179,11 +179,13 @@ test("slot zero receives each kill once and late joiners get the complete scoreb
   assert.equal(scores.type, "roomWins");
   assert.equal(scores.roomId, room.roomId);
   assert.equal(scores.numUsers, 3);
-  assert.deepEqual(scores.roomUsers[0], { slot: 0, winCount: 1, killCount: 2 });
+  assert.deepEqual(scores.roomUsers[0], { slot: 0, teamId: 0, shipType: 1, winCount: 1, killCount: 2 });
   a.receiveLeaveRoom();
   a.receiveJoinRoom({ roomId: room.roomId, password: "" });
   assert.deepEqual(a.packets.at(-1).roomUsers[0], {
     slot: 0,
+    teamId: 0,
+    shipType: 1,
     winCount: 0,
     killCount: 0,
   });
@@ -383,4 +385,42 @@ test("Ghost Pud redirects are limited to the number of enemies received", async 
   }
   const attacks = a.packets.filter(p => p.type === "receivePowerup" && p.fromUserId === b.user.userId);
   assert.deepEqual(attacks.map(p => p.b2), [1, 1, 1]);
+});
+
+test("team deaths count once and credit only an opposing player", async () => {
+  for (const killedBy of [0, 2, null]) {
+    const { clients: [a, b, c], room, start } = fixture(3, true);
+    c.receiveChangeTeam({ teamId: Team.BLUETEAM });
+    await start();
+    b.receiveUserDestroyed({ killedBy });
+    b.receiveUserDestroyed({ killedBy: 2 });
+    assert.equal(b.user.isAlive, false);
+    assert.deepEqual(room.kills, [0, 0, killedBy === 2 ? 1 : 0, 0]);
+    const deaths = a.packets.filter(p => p.type === "userDestroyed");
+    assert.equal(deaths.length, 1);
+    assert.equal(deaths[0].killerSlot, killedBy === 2 ? 2 : null);
+    assert.equal(deaths[0].killCount, killedBy === 2 ? 1 : 0);
+  }
+});
+
+test("late join updates stale teams and ships before the countdown", () => {
+  const { clients: [, b, c], room } = fixture(3, true);
+  c.receiveLeaveRoom();
+  b.receiveChangeTeam({ teamId: Team.BLUETEAM });
+  b.receiveUserState({ healthPercent: 100, shipType: 7 });
+  c.receiveJoinRoom({ roomId: room.roomId, password: "" });
+  const logic = new GameNetLogic({ roomPanel: { game: Object.create(Game.prototype) } });
+  logic.roomId = room.roomId;
+  logic.userId = c.user.userId;
+  logic.clientRoomManager.rooms.push({
+    roomId: room.roomId,
+    getUserId: slot => room.userIds[slot],
+  });
+  const player = { teamId: Team.GOLDTEAM, shipType: 1 };
+  const local = { teamId: Team.GOLDTEAM, shipType: 3 };
+  logic.clientUserManager.users.set(c.user.userId, local);
+  logic.clientUserManager.users.set(b.user.userId, player);
+  logic.processPackets(JSON.stringify(c.packets.at(-1)));
+  assert.deepEqual([player.teamId, player.shipType], [Team.BLUETEAM, 7]);
+  assert.equal(local.shipType, 3);
 });

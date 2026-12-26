@@ -6,9 +6,9 @@ Start with the [repository guidance](../AGENTS.md). For a bug, capture a reprodu
 
 Use Deno 2, Node 24 and Python 3.12 to match [Game regressions](../.github/workflows/regression.yml). The [README](../README.md#tests-and-benchmarks) lists setup and test commands. Set `PLAYWRIGHT_BUNDLED=1` to use Playwright's installed Chromium even when a system Chromium is available.
 
-The `test` job checks formatting, server types, both unit test runners, multiplayer teardown and browser behavior. On pull requests it also checks dependency changes for high and critical vulnerabilities. Benchmark results are advisory. Download the `combat-benchmark` artifact within 30 days and follow the [comparison guide](../tests/heavy.md).
+The `test` job checks formatting, server types, both unit test runners, multiplayer teardown and browser behavior. On pull requests it also checks dependency changes for high and critical vulnerabilities. CI fails on benchmark errors, missing baseline scenarios or changed hit counts. Median and p95 timing changes are advisory. Run `python3 tests/test_heavy.py` to check the comparison logic. Download the `combat-benchmark` artifact within 30 days and follow the [comparison guide](../tests/heavy.md).
 
-The browser suite counts game callbacks between independent animation frame markers. Equal browser timestamps alone cannot establish duplicate work. The [probe regression](../tests/frame-probe.test.mjs) exercises both equal timestamps across frames and multiple calls within a frame.
+The browser suite counts game callbacks between independent animation frame markers. Each player must make more than ten callbacks per tested rematch. Equal browser timestamps alone cannot establish duplicate work. The [probe regression](../tests/frame-probe.test.mjs) exercises both equal timestamps across frames and multiple calls within a frame.
 
 ## Multiplayer endurance
 

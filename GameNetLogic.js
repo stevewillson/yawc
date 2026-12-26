@@ -214,9 +214,15 @@ export class GameNetLogic {
       case "roomWins": {
         if (packetJSON.roomId !== this.roomId) break;
         const room = this.clientRoomManager.getRoomById(this.roomId);
-        for (const { slot, winCount, killCount } of packetJSON.roomUsers) {
-          const user = this.clientUserManager.users.get(room.getUserId(slot));
+        for (const { slot, teamId, shipType, winCount, killCount } of packetJSON.roomUsers) {
+          const userId = room.getUserId(slot);
+          const user = this.clientUserManager.users.get(userId);
           if (!user) continue;
+          // Older servers only include scores. Keep any local selection made since joining.
+          if (userId !== this.userId) {
+            user.teamId = teamId ?? user.teamId;
+            user.shipType = shipType ?? user.shipType;
+          }
           user.wins = winCount;
           user.kills = killCount;
           user.refresh = true;
@@ -248,8 +254,6 @@ export class GameNetLogic {
           shipType,
           teamId
         );
-
-        // if there is an issue with updating player teams, can request roomInfo upon entering the room
 
         // TODO - passwords should be handled by the server
         // String tablePassword = dataInputStream.readUTF();

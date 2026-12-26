@@ -17,7 +17,7 @@ A minimal login looks like this.
 | `login` with a unique trimmed username and matching numeric version | `loginSuccess` with userId and username, or `loginFailure` with message |
 | `listUsers`, `listRooms` | One `userInfo` with user or `roomInfo` with room per entry. Rooms include teams by slot and omit the password. |
 | `createRoom` | Room settings include isRanked, hasPassword, password, isBigRoom, allShips, allPowerups, isTeamRoom, boardSize (1–3) and isBalancedRoom. Watch for room and membership updates. |
-| `joinRoom` with roomId and password | `incorrectRoomPassword` or `joinRoom` with roomId, userId, slot, shipType and teamId. The `roomWins` snapshot contains roomId, numUsers and roomUsers entries with slot, winCount and killCount. |
+| `joinRoom` with roomId and password | `incorrectRoomPassword` or `joinRoom` with roomId, userId, slot, shipType and teamId. The `roomWins` snapshot contains roomId, numUsers and roomUsers entries with slot, winCount, killCount, teamId and shipType. Older servers may omit the last two fields. |
 | `changeTeam` with teamId in an idle team room | `teamChange` with slot and teamId. Gold is 1, blue is 2 and unassigned is 0. |
 | `startGame` with roomId | `roomStatusChange` with roomId, status and countdown. On success, `startGame` supplies roomId, teams and shipTypes. |
 | `leaveRoom`, `logout` | Corresponding event with userId |
@@ -34,6 +34,6 @@ Room statuses are `idle`, `countdown`, `playing`, `gameOver` and `delete`. Use t
 
 ## Results and messages
 
-Send `userDestroyed` with killedBy set to a slot or null. The broadcast contains destroyedUserId, killerSlot and killCount. The server sends `gameEnd` with isTeamRoom, winnerSlot, wins and kills. In team games winnerSlot identifies the team. A value of -1 indicates no winner. Wait for the room to return to idle before a rematch.
+Send `userDestroyed` with killedBy set to a slot or null. The broadcast contains destroyedUserId, killerSlot and killCount. Self, teammate and unoccupied slots yield a null killerSlot and no kill credit. The elimination still counts. The server sends `gameEnd` with isTeamRoom, winnerSlot, wins and kills. In team games winnerSlot identifies the team. A value of -1 indicates no winner. Wait for the room to return to idle before a rematch.
 
 Chat uses `lobbyMessage`, `roomMessage` or `privateMessage` with message (1–500 trimmed characters). Private requests also include toUserId. Received messages identify fromUserId. The separate `userEvent` packet carries eventString.
