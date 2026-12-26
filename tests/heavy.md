@@ -37,3 +37,15 @@ The benchmark uses diamonds with a 16-pixel radius. Their bounding squares inclu
 - Two diamonds overlap when `dx + dy <= 32`.
 - A diamond touches an 8-pixel square shot when `max(dx - 4, 0) + max(dy - 4, 0) <= 16`.
 - A 32-pixel square touches a shot when `max(dx, dy) <= 20`.
+
+## Combat benchmarks
+
+The additional Chromium samples report milliseconds per pass. Use the same browser and machine when comparing runs. These are measurements, not pass/fail thresholds.
+
+| Sample | Work per pass | Passes per batch |
+| --- | --- | ---: |
+| `mineLayerMovement` | Update 100 moving mine layers with mine spawning suppressed | 100 |
+| `scarabSearch` | Find the nearest pickup for 20 Scarabs among 200 candidates | 10 |
+| `beamIntersections` | Check eight charged beams against 200 pickup-sized rectangles | 10 |
+
+The beam sample fixes the attack angles and reports how many rectangles intersect the beams. The search and beam samples isolate geometric work from pickup collection and damage.

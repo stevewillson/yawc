@@ -1,3 +1,4 @@
+import { PROTOCOL_VERSION } from "../Protocol.js";
 import { isShipType } from "../ShipType.js";
 import type { Server } from "./Server.ts";
 import { RoomStatus, type RoomStatusValue } from "./RoomStatus.ts";
@@ -61,8 +62,8 @@ export class ServerThread {
       ? packet.username.trim()
       : "";
     if (!username) return this.sendLoginFailed("Enter a username");
-    if (packet.clientVersion !== 1.2) {
-      return this.sendLoginFailed("Wrong client version, refresh the page");
+    if (packet.clientVersion !== PROTOCOL_VERSION) {
+      return this.sendLoginFailed("Incompatible game version. Refresh the page or update the client and server together.");
     }
     if (this.server.userManager.usernameTaken(username)) {
       return this.sendLoginFailed("Username already taken");

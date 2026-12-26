@@ -33,7 +33,9 @@ Pick a ship from the eight tiles before the countdown ends. Use Left and Right t
 
 The logical view is 960 × 640. Resizing changes the display scale without changing the simulation. Small, medium and large rooms use 1280 × 960, 1600 × 1120 and 1920 × 1280 arenas respectively. A nuke damages a ship once per blast, including when contact triggers the explosion.
 
-Update the client and server together. The server sends the selected ships at round start and matches outgoing powerups to launches or redirected attacks. Pickups and health are still simulated by the client.
+Scarabs must get within 20 units to steal a pickup. Gunships alternate pursuit, flanking passes and retreats. An EMP disables special abilities for 150 simulation ticks (2.5 seconds) on first contact. Wormhole beams charge harmlessly for 45 ticks, then sweep a 1,200-unit path until they dissipate or their portal closes.
+
+Update the client and server together. Protocol 1.3 rejects older clients at login. Refresh any cached game tabs after deployment. The server sends the selected ships at round start and matches outgoing powerups to launches or redirected attacks. Pickups and health are still simulated by the client.
 
 ## Running the game server
 

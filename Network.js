@@ -1,3 +1,4 @@
+import { PROTOCOL_VERSION } from "./Protocol.js";
 import { GameSettings } from "./GameSettings.js";
 
 export class Network {
@@ -21,7 +22,7 @@ export class Network {
     socket.onopen = () => {
       if (this.socket !== socket) return;
       this.sendPacket({
-        type: "login", username, gameId, majorVersion, minorVersion, clientVersion: 1.2,
+        type: "login", username, gameId, majorVersion, minorVersion, clientVersion: PROTOCOL_VERSION,
       });
     };
     socket.onmessage = (e) => this.processPackets(e.data);

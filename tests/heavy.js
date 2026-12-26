@@ -2,6 +2,10 @@ import { Game } from "../Game.js";
 import { SpriteColors } from "../SpriteColors.js";
 import { Sprite } from "../sprites/Sprite.js";
 import { PortalSprite } from "../sprites/PortalSprite.js";
+import { MineLayerSprite } from "../sprites/MineLayerSprite.js";
+import { PortalBeamSprite } from "../sprites/PortalBeamSprite.js";
+import { ScarabSprite } from "../sprites/ScarabSprite.js";
+import { PowerupSprite } from "../sprites/PowerupSprite.js";
 import { Polygon } from "../Polygon.js";
 
 // Batch calls to reduce timer noise. Keep timing thresholds out of CI.
@@ -70,5 +74,50 @@ export function run() {
     // Force the browser to rasterize queued drawing commands.
     ctx.getImageData(0, 0, 1, 1);
   }, 5);
+  // Isolate movement from spawning mines so every sample does the same work.
+  const layers = Array.from({ length: 100 }, (_, i) => {
+    const layer = new MineLayerSprite(100 + i, 300, game);
+    layer.directionalCycles = 100;
+    layer.vx = 1;
+    return layer;
+  });
+  result.mineLayerMovement = measure(() => {
+    for (const layer of layers) {
+      layer.spriteCycle = 0;
+      layer.behave();
+    }
+  }, 100);
+
+  game.user = { userSprite: { x: 500, y: 500 } };
+  game.gameNetLogic = { clientUserManager: {} };
+  game.badGuys.clear();
+  game.allSprites = new Map();
+  const targets = Array.from({ length: 200 }, (_, i) => {
+    const pickup = new PowerupSprite(80 * (i % 20), 110 * Math.floor(i / 20), game, 14);
+    pickup.addSelf();
+    return pickup;
+  });
+  const scarabs = Array.from({ length: 20 }, (_, i) =>
+    new ScarabSprite(70 * i, 500, game, portals[i % 8]));
+  result.scarabSearch = measure(() => {
+    for (const scarab of scarabs) scarab.trackingSprite = scarab.findClosestPowerup();
+  }, 10);
+
+  const beams = portals.map((portal, i) => {
+    const beam = new PortalBeamSprite(portal, game);
+    beam.attackAngle = i * Math.PI / 4 - Math.PI;
+    beam.beamDirection = 0;
+    beam.spriteCycle = PortalBeamSprite.CHARGE_TICKS;
+    beam.behave();
+    return beam;
+  });
+  let hits = 0;
+  const beamTiming = measure(() => {
+    hits = 0;
+    for (const beam of beams) {
+      for (const target of targets) if (beam.isCollision(target)) hits++;
+    }
+  }, 10);
+  result.beamIntersections = { ...beamTiming, hits };
   return result;
 }

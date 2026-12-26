@@ -17,6 +17,7 @@ export class EMPSprite extends Sprite {
     this.radius = 0;
     this.formation = 0;
     this.stage = 0;
+    this.hitShip = false;
   }
 
   drawSelf(context) {
@@ -41,7 +42,7 @@ export class EMPSprite extends Sprite {
       context.translate(-n2, -n3);
       WHUtil.setColor(
         context,
-        this.game.colors.colors[this.slot][Math.max(0, 19 - n * 20)],
+        this.game.colors.colors[this.slot][Math.max(0, Math.floor(19 - n * 20))],
       );
       WHUtil.drawCenteredCircle(context, 0, 0, n * 320);
       WHUtil.drawCenteredCircle(context, 0, 0, n * 320 + 1);
@@ -82,17 +83,11 @@ export class EMPSprite extends Sprite {
           this.formation = 65;
           this.stage++;
         }
-        if (
-          this.radius >
-            WHUtil.distanceFrom(
-              this.x,
-              this.y,
-              this.game.user.userSprite.x,
-              this.game.user.userSprite.y,
-            )
-        ) {
-          this.game.user.userSprite.activateEMP();
-          return;
+        // Each pulse can start a timer once, even if the ship stays inside.
+        const ship = this.game.user.userSprite;
+        if (!this.hitShip && this.radius >= this.distanceFrom(ship)) {
+          this.hitShip = true;
+          ship.activateEMP();
         }
         break;
       }

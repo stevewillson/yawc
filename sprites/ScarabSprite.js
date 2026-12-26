@@ -1,5 +1,4 @@
 import { RotationalPolygon } from "../RotationalPolygon.js";
-import { WHUtil } from "../WHUtil.js";
 import { PowerupSprite } from "./PowerupSprite.js";
 import { Sprite } from "./Sprite.js";
 
@@ -116,34 +115,27 @@ export class ScarabSprite extends Sprite {
         return;
       }
       this.realTrack(this.portalSprite.x, this.portalSprite.y, false);
-      if (
-        WHUtil.distanceFrom(
-          this.portalSprite.x,
-          this.portalSprite.y,
-          this.x,
-          this.y,
-        ) < 40
-      ) {
-        // change to use the slot rather than the userId
+      if (this.distanceFrom(this.portalSprite) < 40) {
         this.game.addIncomingPowerup(
           this.portalSprite,
           this.storedSprite.powerupType,
-          this.slot,
+          this.portalSprite.user.userId,
           0,
         );
         this.killSelf(5, 5);
       }
     } else {
-      if (this.trackingSprite == null || this.trackingSprite.shouldRemoveSelf) {
-        this.reverseTrack();
+      // Recheck ownership every tick. Another Scarab can claim the same
+      // pickup earlier in the simulation step, before removal from the Map.
+      if (!this.canCollect(this.trackingSprite) ||
+          (this.spriteCycle % 50 === 0 && this.distanceFrom(this.trackingSprite) > 150)) {
         this.trackingSprite = this.findClosestPowerup();
+      }
+      if (!this.trackingSprite) {
+        this.reverseTrack();
         return;
       }
-      let n = WHUtil.distanceFrom(this, this.trackingSprite);
-      if (this.spriteCycle % 50 == 99 && n > 150) {
-        this.trackingSprite = this.findClosestPowerup();
-      }
-      if (n > 20) {
+      if (this.distanceFrom(this.trackingSprite) > 20) {
         this.realTrack(
           this.trackingSprite.x + this.trackingSprite.vx * 10,
           this.trackingSprite.y + this.trackingSprite.vy * 10,
@@ -164,6 +156,8 @@ export class ScarabSprite extends Sprite {
       if (this.gotPowerup) {
         this.storedSprite.spriteCycle = 0;
         this.storedSprite.indestructible = true;
+        const rect = this.storedSprite.getShapeRect();
+        rect.setLocation(this.x - rect.width / 2, this.y - rect.height / 2);
         this.storedSprite.shouldRemoveSelf = false;
         this.storedSprite.addSelf();
       }
@@ -171,27 +165,24 @@ export class ScarabSprite extends Sprite {
     }
   }
 
+  canCollect(sprite) {
+    return sprite instanceof PowerupSprite && sprite.powerupType > 6 &&
+      !sprite.shouldRemoveSelf && !sprite.hasCollided &&
+      this.game.badGuys.has(sprite.spriteId);
+  }
+
   findClosestPowerup() {
-    let n = 5000;
-    let powerupSprite = null;
-    this.game.badGuys.forEach((sprite) => {
-      if (sprite instanceof PowerupSprite) {
-        let powerupSprite2 = sprite;
-        if (powerupSprite2.powerupType > 6) {
-          let distance = WHUtil.distanceFrom(
-            this.x,
-            this.y,
-            powerupSprite2.x,
-            powerupSprite2.y,
-          );
-          if (distance < n) {
-            powerupSprite = powerupSprite2;
-            n = distance;
-          }
-        }
+    let nearest = null;
+    let best = Infinity;
+    for (const sprite of this.game.badGuys.values()) {
+      if (!this.canCollect(sprite)) continue;
+      const distance = this.distanceFrom(sprite);
+      if (distance < best) {
+        best = distance;
+        nearest = sprite;
       }
-    });
-    return powerupSprite;
+    }
+    return nearest;
   }
 
   setDegreeAngle(degreeAngle) {

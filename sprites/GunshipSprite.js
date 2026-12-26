@@ -37,8 +37,7 @@ export class GunshipSprite extends Sprite {
     this.rPoly = new RotationalPolygon(GunshipSprite.points);
     this.rTurretPoly = new RotationalPolygon(GunshipSprite.turretPoints);
 
-    // start in track mode
-    this.mode = 3;
+    this.mode = "pursue";
     this.rightSeeker = WHUtil.randInt(2) == 0;
     this.dRotate = 2;
     this.thrust = 0.25;
@@ -46,12 +45,13 @@ export class GunshipSprite extends Sprite {
     this.color = this.game.colors.colors[this.slot][0];
     this.strafeOffsetX = 0;
     this.strafeOffsetY = 0;
-    this.retreatCounter = 0;
+    this.modeTicks = 0;
   }
 
   behave() {
     super.behave();
-    let n = WHUtil.distanceFrom(this, this.game.user.userSprite);
+    const ship = this.game.user.userSprite;
+    const distance = this.distanceFrom(ship);
     if (this.spriteCycle % 40 == 0 && this.inView) {
       for (let i = 0; i < GunshipSprite.turretPoints.length; i++) {
         let bulletSprite = new BulletSprite(
@@ -72,54 +72,42 @@ export class GunshipSprite extends Sprite {
         bulletSprite.addSelf();
       }
     }
+    this.modeTicks++;
     switch (this.mode) {
-      case 0: {
-        let n2 = (WHUtil.findAngle(
-          this.game.user.userSprite.x,
-          this.game.user.userSprite.y,
-          this.x,
-          this.y,
-        ) +
-          (this.rightSeeker ? 90 : -90)) *
-          0.017453292519943295;
-        this.strafeOffsetX = 200 * Math.cos(n2);
-        this.strafeOffsetY = 200 * Math.sin(n2);
-        this.mode = 1;
-        break;
-      }
-      case 1: {
-        let n3 = this.game.user.userSprite.x + this.strafeOffsetX;
-        let n4 = this.game.user.userSprite.y + this.strafeOffsetY;
-        let distance = WHUtil.distance(n3, n4, this.x, this.y);
-        if (n < 120) {
-          this.mode = 2;
-        } else if (distance > 50) {
-          this.realTrack(n3, n4, false);
-        } else {
-          this.mode = 2;
-        }
-        this.retreatCounter = 0;
-        break;
-      }
-      case 2: {
-        this.reverseTrack();
-        if (this.retreatCounter++ > 200) {
-          this.mode = 3;
-          return;
-        }
-        if (this.health < 10) {
-          this.mode = 3;
-          return;
-        }
-        if (n > 400) {
-          this.mode = 0;
-          return;
-        }
-        break;
-      }
-      case 3: {
+      case "pursue": {
         this.track();
+        if (distance > 300) return;
+        // Choose a flank once per pass so the destination moves with the ship
+        // without rotating away as the gunship approaches it.
+        const bearing = Math.atan2(this.y - ship.y, this.x - ship.x);
+        const flank = bearing + (this.rightSeeker ? Math.PI / 2 : -Math.PI / 2);
+        this.strafeOffsetX = 200 * Math.cos(flank);
+        this.strafeOffsetY = 200 * Math.sin(flank);
+        this.mode = "strafe";
+        this.modeTicks = 0;
+        break;
       }
+      case "strafe": {
+        const x = ship.x + this.strafeOffsetX;
+        const y = ship.y + this.strafeOffsetY;
+        // Time out if the chosen flank is beyond the arena wall.
+        if (distance < 120 || Math.hypot(x - this.x, y - this.y) <= 50 ||
+            this.modeTicks >= 150) {
+          this.mode = "retreat";
+          this.modeTicks = 0;
+        } else {
+          this.realTrack(x, y, false);
+        }
+        break;
+      }
+      case "retreat":
+        this.reverseTrack();
+        if (distance > 400 || this.modeTicks >= 200 || this.health < 10) {
+          this.mode = "pursue";
+          this.modeTicks = 0;
+          this.rightSeeker = !this.rightSeeker;
+        }
+        break;
     }
   }
 

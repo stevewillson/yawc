@@ -1,128 +1,95 @@
-import { Rectangle } from "../Rectangle.js";
+import { Polygon } from "../Polygon.js";
 import { WHUtil } from "../WHUtil.js";
 import { Sprite } from "./Sprite.js";
 
 export class PortalBeamSprite extends Sprite {
-  static BEAFORMING_DURATION = 45;
-  static BEASHOOTING_DURATION = 320;
-  static BEAMAX_SIZE = 20;
-  static MAX_D_ANGLE = 0.006;
-  static BEAFORMING = 0;
-  static BEASHRINK_RATE = 30;
+  static CHARGE_TICKS = 45;
+  static ACTIVE_TICKS = 320;
+  static LENGTH = 1200;
 
   constructor(portal, game) {
-    super(0, 0, game);
-    this.init("beam", 0, 0, true);
-    this.userSprite = this.game.user.userSprite;
-    this.shapeRect = new Rectangle(
-      this.userSprite.x - 20,
-      this.userSprite.y - 20,
-      40,
-      40,
-    );
-
+    super(portal.x, portal.y, game);
+    this.init("beam", portal.x, portal.y, false);
+    this.userSprite = game.user.userSprite;
     this.spriteType = 1;
-
-    this.setHealth(10);
+    this.shapeType = 1;
+    this.polygon = new Polygon([0, 0, 0, 0], [0, 0, 0, 0], 4);
     this.damage = 1;
-
     this.powerupType = 16;
-
     this.portal = portal;
     this.indestructible = true;
     this.color = portal.color;
     this.slot = portal.slot;
-    let n;
-    if (WHUtil.randInt(2) == 1) {
-      n = -0.25;
-      this.beamDirection = 0.006;
-    } else {
-      n = 0.25;
-      this.beamDirection = -0.006;
-    }
-    this.attackAngle = Math.atan2(
-      this.userSprite.y - this.portal.y,
-      this.userSprite.x - this.portal.x,
-    ) + n;
-    this.beamRad = 20;
-    this.stage = 0;
-    this.timeLeft = 1;
-    this.formation = 0;
-  }
 
-  drawSelf(context) {
-    WHUtil.setColor(context, this.userSprite.color);
-    if (this.stage == 0) {
-      WHUtil.setColor(
-        context,
-        this.game.colors
-          .colors[this.slot][Math.max(0, 19 - this.timeLeft * 20)],
-      );
-    }
-    let x = 1200 * Math.cos(this.attackAngle);
-    let y = 1200 * Math.sin(this.attackAngle);
-    context.translate(this.portal.x, this.portal.y);
-    let spriteCycle = this.spriteCycle;
-    context.lineWidth = 1;
-    for (let i = 0; i < 10; i++) {
-      if (this.stage != 0) {
-        WHUtil.setColor(
-          context,
-          this.game.colors.colors[this.slot][(i + this.spriteCycle) % 20],
-        );
-      }
-      spriteCycle += 36;
-      let xOff = 2 *
-        this.beamRad *
-        this.timeLeft *
-        Math.cos(spriteCycle * 0.017453292519943295);
-      let yOff = this.beamRad *
-        this.timeLeft *
-        Math.sin(spriteCycle * 0.017453292519943295);
-      context.beginPath();
-      //   context.lineWidth = this.beamRad;
-      // what thickness should the line be?
-      context.moveTo(xOff, yOff);
-      context.lineTo(xOff + x, yOff + y);
-      context.stroke();
-    }
-    context.translate(-this.portal.x, -this.portal.y);
+    const direction = WHUtil.randInt(2) ? 1 : -1;
+    this.beamDirection = direction * 0.006;
+    this.attackAngle = Math.atan2(
+      this.userSprite.y - portal.y,
+      this.userSprite.x - portal.x,
+    ) - direction * 0.25;
+    this.beamRad = 20;
+    this.active = false;
   }
 
   behave() {
-    super.behave();
-    if (this.stage == 0) {
-      if (this.formation++ > 45) {
-        this.stage++;
-        this.spriteCycle = 0;
-        this.timeLeft = 1;
-        return;
-      }
-      this.timeLeft = this.formation / 45;
-    } else {
-      let n = this.userSprite.x - this.portal.x;
-      let n2 = this.userSprite.y - this.portal.y;
-      this.attackAngle += this.beamDirection;
-      let n3 = Math.hypot(n, n2);
-      this.shapeRect.setBounds(
-        Math.cos(this.attackAngle) * n3 + this.portal.x - this.beamRad,
-        Math.sin(this.attackAngle) * n3 + this.portal.y - this.beamRad,
-        this.beamRad * 2,
-        this.beamRad * 2,
-      );
-      if (this.spriteCycle % 30 == 0) {
-        --this.beamRad;
-      }
-      if (this.spriteCycle > 320 || this.beamRad <= 2) {
-        this.shouldRemoveSelf = true;
-      }
+    if (this.portal.shouldRemoveSelf) {
+      this.killSelf();
+      return;
     }
+    // The portal owns the origin. Ignore impulses applied to the beam itself.
+    this.setLocation(this.portal.x, this.portal.y);
+    const age = ++this.spriteCycle - PortalBeamSprite.CHARGE_TICKS;
+    if (age <= 0) return;
+    this.active = true;
+    this.attackAngle += this.beamDirection;
+    if (age % 30 === 0) this.beamRad--;
+    if (age > PortalBeamSprite.ACTIVE_TICKS || this.beamRad <= 2) {
+      this.killSelf();
+      return;
+    }
+
+    // Extend the finite segment along its normal on both sides. The resulting
+    // four corners let ordinary hull and projectile tests use the same edges.
+    const dx = Math.cos(this.attackAngle), dy = Math.sin(this.attackAngle);
+    const endX = dx * PortalBeamSprite.LENGTH, endY = dy * PortalBeamSprite.LENGTH;
+    this.visibleRadius = this.beamRad;
+    const nx = -dy * this.beamRad, ny = dx * this.beamRad;
+    const { xpoints: x, ypoints: y } = this.polygon;
+    x[0] = nx; x[1] = endX + nx; x[2] = endX - nx; x[3] = -nx;
+    y[0] = ny; y[1] = endY + ny; y[2] = endY - ny; y[3] = -ny;
+    this.polygon.updateBounds();
+  }
+
+  isCollision(sprite) {
+    return this.active && !this.portal.shouldRemoveSelf &&
+      !this.shouldRemoveSelf && super.isCollision(sprite);
   }
 
   setCollided(sprite) {
-    if (sprite == this.userSprite) {
-      this.beamRad--;
+    if (sprite === this.userSprite) this.beamRad--;
+  }
+
+  drawSelf(context) {
+    context.save();
+    context.translate(this.x, this.y);
+    context.rotate(this.attackAngle);
+    const palette = this.game.colors.colors[this.slot];
+    const charge = Math.min(1, this.spriteCycle / PortalBeamSprite.CHARGE_TICKS);
+    // Use the simulated width for the entire frame, including the tick of a hit.
+    const radius = this.active ? this.visibleRadius : this.beamRad * charge;
+    context.lineWidth = 1;
+    context.lineCap = "butt";
+    for (let i = 0; i < 10; i++) {
+      context.strokeStyle = this.active
+        ? palette[(i + this.spriteCycle) % 20]
+        : palette[Math.round(19 * (1 - charge))];
+      const offset = radius * (2 * i / 9 - 1);
+      context.beginPath();
+      context.moveTo(0, offset);
+      context.lineTo(PortalBeamSprite.LENGTH, offset);
+      context.stroke();
     }
+    context.restore();
   }
 
   inViewingRect() {

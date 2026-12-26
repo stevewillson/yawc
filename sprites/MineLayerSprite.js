@@ -15,6 +15,7 @@ export class MineLayerSprite extends Sprite {
   constructor(x, y, game) {
     super(x, y, game);
     this.init("ml", x, y, true);
+    // Vertices stay local as the mine layer moves.
     this.polygon = WHUtil.symPolygon(8, 35, 0);
 
     this.spriteType = 1;
@@ -61,7 +62,6 @@ export class MineLayerSprite extends Sprite {
 
   behave() {
     super.behave();
-    this.polygon = WHUtil.symPolygon(8, 35, 0);
     if (this.spriteCycle > this.directionalCycles) {
       this.spriteCycle = 0;
       this.directionalCycles = WHUtil.randInt(150) + 100;
