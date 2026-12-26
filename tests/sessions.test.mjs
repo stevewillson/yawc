@@ -1,3 +1,4 @@
+import { PROTOCOL_VERSION } from "../Protocol.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Server } from "../server/Server.ts";
@@ -19,7 +20,7 @@ function setup() {
     new ServerThread(server, socket);
     const send = (type, fields = {}) =>
       socket.onmessage({ data: JSON.stringify({ type, ...fields }) });
-    const login = (username, clientVersion = 1.2) =>
+    const login = (username, clientVersion = PROTOCOL_VERSION) =>
       send("login", { username, clientVersion });
     return { packets, send, login, socket };
   }
@@ -141,4 +142,15 @@ test("an asynchronous socket error cleans up even without a close notification",
   const retry = connect();
   retry.login("Ada");
   assert.equal(retry.packets[0].type, "loginSuccess");
+});
+
+test("legacy clients cannot enter a round without the launch protocol", () => {
+  const { connect, server } = setup();
+  const client = connect();
+  client.login("Ada", 1.2);
+  assert.equal(client.packets[0].type, "loginFailure");
+  assert.match(client.packets[0].message, /refresh/i);
+  assert.equal(server.clients.size, 0);
+  client.login("Ada", PROTOCOL_VERSION);
+  assert.equal(client.packets[1].type, "loginSuccess");
 });

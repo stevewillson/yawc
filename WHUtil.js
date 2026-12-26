@@ -66,7 +66,9 @@ export class WHUtil {
   }
 
   static scaleVector(n, n2) {
-    return n / Math.hypot(n, n2);
+    // Coincident targets have no direction. Keep both velocity components finite.
+    const length = Math.hypot(n, n2);
+    return length > 0 ? n / length : 0;
   }
 
   static findAngle(x1, y1, x2, y2) {
