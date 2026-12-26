@@ -1,71 +1,121 @@
 # Yet Another Wormhole Clone (yawc)
 
-This project aims to re-create the CenterFleet Game Wormhole using Javascript
-for in-browser gameplay.
+A multiplayer space shooter for **2–8 players** in a web browser. Each pilot fights in a separate arena. The colored wormholes connect them. Fire a powerup through a rival’s wormhole to send trouble their way, and survive what they send back. The last pilot or team standing wins.
 
-The code is based on the Java repo:
-https://bitbucket.org/harenbergsd/wormhole-redux/commits/
+[Play on the experimental server](https://yetanotherwormholeclone.com) · [Host a game](#host-a-game) · [Controls](#controls)
 
-The client is written in Javascript and the server is a Deno server side
-application written in Typescript.
+![A Hunter fires a missile salvo between three opponents’ labeled wormholes while a gunship approaches from the left.](readme_images/game_screenshot.png)
 
-Live experimental server at: https://yetanotherwormholeclone.com
+## Start a match
 
-Below are screenshots from the game
+1. Enter a unique guest name and click **Login**. You don’t need an account.
+2. Click **Join Room** next to an open slot, or click **Create Room** for a four-player, free-for-all match on a large board.
+3. Click a ship tile before the countdown ends. **Wing** is a good first choice for its balance of speed and armor.
+4. Once at least two players have joined, click **Start Game**. In team rooms, choose Gold or Blue before starting. Both teams need a player, and balanced teams need equal numbers.
 
-![yawc lobby screen](./readme_images/lobby_screenshot.png)
+![Lobby showing three pilots in Room 0, one open slot, the player list and lobby chat.](readme_images/lobby_screenshot.png)
 
-![yawc intro screen](./readme_images/game_intro_screenshot.png)
+Use **Create Room Options** to choose four or eight slots, a small, medium or large board, free-for-all or team play, and an optional password. Press **Enter** to send a message in the lobby or room chat.
 
-![yawc gameplay](./readme_images/game_screenshot.png)
+## Controls
 
-## Playing a match
-
-Pick a ship from the eight tiles before the countdown ends. Use Left and Right to turn, Up for thrust, Space for the main gun, and F to launch one stored powerup per press. Fire a powerup into an opponent's wormhole to send it. Rapid F presses queue up to the number of powerups in inventory. Losing focus releases the controls and cancels pending shots. F3 toggles the frame rate and sprite count.
-
-| Ship | Special controls |
+| Key | Action |
 | --- | --- |
-| Rabbit | One automatic cannon tracks nearby visible enemies. |
-| Turtle | Press D to clear vulnerable targets in view. This costs 15 armor, requires more than 15 remaining, and recharges in five seconds. |
-| Flash | Press D to alternate Tank and Squid hulls, movement and weapons. Switching preserves health, takes half a second to recharge and disables permanent upgrades. |
-| Hunter | Press D to send 17 missiles toward a point 200 units ahead. They orbit for up to four seconds. The ship holds three salvos with a one-second firing cooldown, regenerates one every 20 seconds and refills from a heat-seeker pickup. |
-| Flagship | Hold D to attract pickups and repel vulnerable enemies within 300 units. The field disables thrust, firing and both tracking cannons until released. |
+| ← / → | Turn left or right |
+| ↑ | Thrust forward |
+| Space | Hold to fire the main gun |
+| F | Launch the most recently collected offensive powerup |
+| D | Activate your ship’s special ability, if equipped |
+| F3 | Show or hide the frame rate and sprite count |
 
-The logical view is 960 × 640. Resizing changes the display scale without changing the simulation. Small, medium and large rooms use 1280 × 960, 1600 × 1120 and 1920 × 1280 arenas respectively. A nuke damages a ship once per blast, including when contact triggers the explosion.
+**Your first attack.** Shoot a wormhole with the main gun until it drops a pickup. Fly over the pickup to collect it. Some items take effect immediately, such as extra health or a shield. Offensive items go into the five-slot inventory above the arena. Aim at the wormhole labeled with your opponent’s name and press **F**. The shot has to enter the wormhole to reach that player.
 
-Scarabs must get within 20 units to steal a pickup. Gunships alternate pursuit, flanking passes and retreats. An EMP disables special abilities for 150 simulation ticks (2.5 seconds) on first contact. Wormhole beams charge harmlessly for 45 ticks, then sweep a 1,200-unit path until they dissipate or their portal closes.
+Rapid F presses queue shots up to the number of items you hold. Switching away from the game releases the controls and cancels queued shots.
 
-Update the client and server together. Protocol 1.3 rejects older clients at login. Refresh any cached game tabs after deployment. The server sends the selected ships at round start and matches outgoing powerups to launches or redirected attacks. Pickups and health are still simulated by the client.
+## Choose a ship
 
-## Running the game server
+The ships below appear in the same order as the tiles, from left to right. You can change ships between rounds.
 
-From the repository root, run `deno run --allow-net --allow-read=./favicon.ico server/main.ts`. The server uses port 6049 and serves the icon at `/favicon.ico`. The web client also references the icon from its static site root.
+![Ship selection with the seventh tile highlighted and the Hunter’s missile ability described.](readme_images/game_intro_screenshot.png)
 
-## Connecting a browser
+| Ship | Armor | How to fly it |
+| --- | ---: | --- |
+| Tank | 280 | Start with upgraded guns and heavy armor. Allow extra time to accelerate. |
+| Wing | 240 | Learn to line up shots and dodge return fire with a small, maneuverable hull. |
+| Squid | 200 | Use strong thrusters to reach pickups quickly. |
+| Rabbit | 180 | Keep moving while an automatic cannon tracks visible enemies. |
+| Turtle | 250 | Press **D** to clear vulnerable targets in view. Costs 15 armor, requires more than 15 remaining and recharges in 5 seconds. |
+| Flash | 190 | Press **D** to switch between Tank and Squid forms every 0.5 seconds. Health carries over, and permanent upgrades are disabled. |
+| Hunter | 220 | Press **D** to fire 17 missiles that circle a point ahead for up to 4 seconds. Holds three salvos, fires once per second and recovers one salvo every 20 seconds. A heat-seeker pickup refills it. |
+| Flagship | 300 | Hold **D** to draw in pickups and repel vulnerable enemies within 300 units. Release it to restore thrust, the main gun and both tracking cannons. |
 
-Serve the client files from the repository root with a static HTTP server. For example, run `python3 -m http.server 8000` on a trusted LAN and open `http://192.168.1.157:8000/` if that is the host's LAN address. The game server runs separately on port 6049.
+### Survive incoming attacks
 
-- HTTP pages default to `ws://<page-hostname>:6049/client/`.
-- HTTPS pages default to `wss://<page-host-and-port>/client/`. Configure the web server to proxy WebSocket upgrades at that path.
-- To use a different game server, expand **Server settings** on the login screen and enter a full address such as `ws://192.168.1.157:6049/client/`. HTTPS pages require `wss://`. Clear the field to restore the default.
+- **Scarabs** steal pickups within 20 units. Shoot a loaded Scarab before it reaches its wormhole to recover the item.
+- **Gunships** pursue, flank and retreat. Watch for the next pass from the opposite side.
+- **EMP pulses** disable special abilities for 2.5 seconds on first contact.
+- **Wormhole beams** charge harmlessly for 0.75 seconds before sweeping a 1,200-unit path. Move out of the line of fire while the beam charges.
+- **Nukes** detonate after eight seconds or on contact with your ship. Each blast can damage you once. You can also shoot a nuke into an opponent’s wormhole to send it back.
 
-## Regression tests
+## Host a game
 
-Run the server type check and multiplayer tests from the repository root with Deno 2.
+Install [Deno 2](https://deno.com/) and [Python 3](https://www.python.org/). Open two terminals in the repository root and leave both processes running.
+
+**Terminal 1 — game server**
+
+```sh
+deno run --allow-net --allow-read=./favicon.ico server/main.ts
+```
+
+**Terminal 2 — web client**
+
+```sh
+python3 -m http.server 8000
+```
+
+Open [http://localhost:8000/](http://localhost:8000/) on the host. For a quick test, open a second tab, log in under a different name and join the same room.
+
+### Connect from another computer
+
+On a trusted LAN, replace `localhost` with the host’s LAN address. For example, if the host is `192.168.1.157`, open **`http://192.168.1.157:8000/`** on the other computer. Leave **Server settings** blank when both processes run on that host.
+
+| Symptom | What to check |
+| --- | --- |
+| The page won’t load | Use port **8000** for the web page. Check that the static server is running and the host firewall allows LAN traffic to that port. |
+| The page loads but login fails | Check the Deno process and TCP port **6049**. HTTP pages connect to `ws://<page-hostname>:6049/client/` by default. |
+| The game server is on a different machine | Expand **Server settings** at login and enter the full WebSocket URL, such as `ws://192.168.1.157:6049/client/`. Clear it to restore the default. |
+| The browser reports an incompatible version | Update the client and server together, then refresh cached tabs. Protocol 1.3 rejects older clients at login. |
+
+For HTTPS hosting, proxy WebSocket upgrades at `/client/` to the game server. The browser defaults to `wss://<page-host-and-port>/client/` and requires a secure WebSocket connection. Use the Python static server only for local testing or a trusted LAN.
+
+## Development
+
+The JavaScript client renders a 960 × 640 view. Resizing changes the display scale while the simulation stays at 60 ticks per second. Small, medium and large arenas measure 1280 × 960, 1600 × 1120 and 1920 × 1280 units.
+
+The TypeScript server runs on Deno. It manages rooms, synchronizes ship choices and scores, and checks outgoing powerups against launches and redirects. The client simulates health and pickups.
+
+### Tests and benchmarks
+
+Run the type check and regression suite from the repository root.
 
 ```sh
 deno check server/main.ts
 deno test tests/*.mjs
 ```
 
-The same test files also run under Node.js 24 with `node --test tests/*.mjs`.
+The same tests run under Node.js 24 with `node --test tests/*.mjs`.
 
-The browser test needs Deno, Python 3, Playwright and Chromium. It starts temporary HTTP and WebSocket servers on loopback ports and directs the test browsers to them. Set `DENO` to the executable path if Deno is outside your PATH.
+The browser suite starts temporary local servers and exercises all eight ships, rematches, scoring, chat and team play. It needs Deno, Python 3, Playwright and Chromium. Set `DENO` to the executable path if Deno is outside your `PATH`.
 
 ```sh
 python3 -m pip install playwright
 python3 -m playwright install chromium
 python3 tests/browser.py
+python3 tests/heavy.py
 ```
 
-The browser test runs two rounds, reports eliminations through the game socket, and checks animation callbacks, mouse input, health updates, kills and wins. A third player joins to check the scoreboard. The players then switch to a private eight-slot room to check team selection, board size, room chat and team victory.
+See the [benchmark guide](tests/heavy.md) for collision, wormhole rendering and combat scenarios.
+
+## Origins
+
+yawc is a browser recreation of CenterFleet’s *Wormhole*, based on the [Wormhole Redux Java project](https://bitbucket.org/harenbergsd/wormhole-redux/commits/).
