@@ -4,6 +4,20 @@ Run `python3 tests/heavy.py` from the repository root with Python Playwright and
 
 The benchmark measures individual client operations in headless Chromium. It does not measure network load or end-to-end frame rate. Each collision sample averages ten passes over seeded encounters with collision flags reset between passes. The rendering sample averages five frames with eight moving wormholes and a canvas readback. Five warmup batches precede 30 measured batches. The ring cache is warm during measurement.
 
+## Comparing runs
+
+Use the [README setup](../README.md#tests-and-benchmarks) and run from the repository root.
+
+```sh
+python3 tests/heavy.py --runs 5 --output /tmp/yawc-before.json
+# After making the change, use the same machine and browser.
+python3 tests/heavy.py --runs 5 --compare /tmp/yawc-before.json --output /tmp/yawc-after.json
+```
+
+Each scene reports the median of the runs’ batch medians and the median of their batch p95 values. Hit counts must agree between repeated runs. Investigate changed hits against the baseline before interpreting timings. A median increase over 10% is an advisory signal. Repeat measurements under similar load and check the absolute difference, especially for very short operations.
+
+[baseline.json](baseline.json) records five runs with the Git HEAD revision, platform and Chromium version. Use `--compare tests/baseline.json` for a quick reference. Hosted runners vary, so use paired local runs for performance claims. Refresh the reference only from a clean, reviewed revision with the same workloads and explain changes in the PR.
+
 ## Sample results
 
 Milliseconds per pass, median / 95th percentile of batch averages, measured on the same host against Phase 1 commit `dfa6088`. Timing varies by machine. Hit counts agreed across revisions.

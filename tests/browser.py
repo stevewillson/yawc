@@ -47,7 +47,7 @@ def exercise(browser, url, port):
         page.set_default_timeout(10000)
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(url)
-        # Observe real callbacks and count invocations sharing a frame timestamp.
+        # Register the frame marker before Game.start schedules its first callback.
         page.evaluate("""async () => {
           const {Game} = await import('/Game.js');
           const click = Game.prototype.processClick;
@@ -58,15 +58,14 @@ def exercise(browser, url, port):
           };
           const start = Game.prototype.start;
           const loop = Game.prototype.gameLoop;
-          window.framesSeen = new Set();
-          window.duplicates = 0;
+          const {frameProbe} = await import('/tests/frame-probe.js');
+          window.loopProbe = frameProbe(callback => requestAnimationFrame(callback));
           Game.prototype.start = function() {
             window.game = this;
             return start.call(this);
           };
           Game.prototype.gameLoop = function(t) {
-            if (framesSeen.has(t)) duplicates++;
-            framesSeen.add(t);
+            loopProbe.record();
             return loop.call(this, t);
           };
         }""")
@@ -80,6 +79,7 @@ def exercise(browser, url, port):
     def leave(page):
         page.get_by_text("Leave Room", exact=True).click()
         page.wait_for_selector("#lobbyPanelDiv")
+        assert page.evaluate("loopProbe.duplicates === 0")
         assert page.evaluate("game.frame === null && !document.querySelector('#GameCanvas')")
 
     def start(*pages):
@@ -142,8 +142,9 @@ def exercise(browser, url, port):
         a.wait_for_function("game.mode === 'gameOver'")
         a.wait_for_function("game.mode === 'waiting' && game.room.status === 'idle'")
         assert a.evaluate("[game.user.wins, game.user.kills]") == [score, score]
-        assert a.evaluate("framesSeen.size > 10 && duplicates === 0")
-        assert b.evaluate("duplicates === 0")
+        for page in [a, b]:
+            metrics = page.evaluate("({calls: loopProbe.calls, duplicates: loopProbe.duplicates})")
+            assert metrics["calls"] > 10 and metrics["duplicates"] == 0, metrics
 
     a.locator("#GameCanvas").dispatch_event("mousedown", {"clientX": 1, "clientY": 1})
     assert a.evaluate("clicks") == 5

@@ -90,6 +90,8 @@ For HTTPS hosting, proxy WebSocket upgrades at `/client/` to the game server. Th
 
 ## Development
 
+See the [architecture overview](docs/architecture.md), [WebSocket protocol](docs/protocol.md) and [review and CI guide](docs/quality.md).
+
 The JavaScript client renders a 960 × 640 view. Resizing changes the display scale while the simulation stays at 60 ticks per second. Small, medium and large arenas measure 1280 × 960, 1600 × 1120 and 1920 × 1280 units.
 
 The TypeScript server runs on Deno. It manages rooms, synchronizes ship choices and scores, and checks outgoing powerups against launches and redirects. The client simulates health and pickups.
@@ -101,17 +103,18 @@ Run the type check and regression suite from the repository root.
 ```sh
 deno check server/main.ts
 deno test tests/*.mjs
+deno run --allow-net=127.0.0.1 tests/endurance.js 10
 ```
 
-The same tests run under Node.js 24 with `node --test tests/*.mjs`.
+The endurance check runs eight WebSocket clients through at least two rounds. The unit tests also run under Node.js 24 with `node --test tests/*.mjs`.
 
 The browser suite starts temporary local servers and exercises all eight ships, rematches, scoring, chat and team play. It needs Deno, Python 3, Playwright and Chromium. Set `DENO` to the executable path if Deno is outside your `PATH`.
 
 ```sh
-python3 -m pip install playwright
+python3 -m pip install -r tests/requirements.txt
 python3 -m playwright install chromium
 python3 tests/browser.py
-python3 tests/heavy.py
+python3 tests/heavy.py --runs 3 --compare tests/baseline.json
 ```
 
 See the [benchmark guide](tests/heavy.md) for collision, wormhole rendering and combat scenarios.

@@ -1,0 +1,30 @@
+name: Feature request
+description: Propose a change with measurable acceptance criteria.
+title: "[Feature] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem should this solve?
+      description: Identify affected players or maintainers and describe a concrete example.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Proposed behavior
+      description: Describe the smallest useful change and anything outside its scope.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How can a reviewer verify success? Include edge cases.
+    validations:
+      required: true
+  - type: textarea
+    id: tradeoffs
+    attributes:
+      label: Alternatives and risks
+      description: Consider balance, frame time, multiplayer compatibility and deployment.

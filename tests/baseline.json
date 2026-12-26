@@ -1,0 +1,45 @@
+{
+  "revision": "4512c97841928324fadc98209abda059f2c0f342",
+  "browser": "156.0.8078.79",
+  "platform": "Linux x86_64",
+  "runs": 5,
+  "results": {
+    "120x80 spread 1200": {
+      "medianMs": 0.12,
+      "p95Ms": 0.42,
+      "hits": 15
+    },
+    "400x200 spread 1200": {
+      "medianMs": 1.07,
+      "p95Ms": 2.77,
+      "hits": 61
+    },
+    "400x200 spread 300": {
+      "medianMs": 0.51,
+      "p95Ms": 0.74,
+      "hits": 193
+    },
+    "400x8 spread 1200": {
+      "medianMs": 0.08,
+      "p95Ms": 0.17,
+      "hits": 2
+    },
+    "eightPortals": {
+      "medianMs": 0.92,
+      "p95Ms": 1.38
+    },
+    "mineLayerMovement": {
+      "medianMs": 0.002,
+      "p95Ms": 0.015
+    },
+    "scarabSearch": {
+      "medianMs": 0.14,
+      "p95Ms": 0.24
+    },
+    "beamIntersections": {
+      "medianMs": 0.05,
+      "p95Ms": 0.13,
+      "hits": 42
+    }
+  }
+}
