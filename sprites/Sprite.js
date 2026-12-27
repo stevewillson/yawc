@@ -1,6 +1,11 @@
 import { Rectangle } from "../Rectangle.js";
 import { WHUtil } from "../WHUtil.js";
 
+const LEAD_TICKS = 15;
+
+/** World positions are logical pixels. Velocity is pixels per 60 Hz tick.
+ * Angles are degrees unless explicitly marked as radians.
+ */
 export class Sprite {
   static COMPUTER_PALETTE = 8;
 
@@ -11,7 +16,7 @@ export class Sprite {
     /** @type {number} vertical location */
     this.y = y;
 
-    /** @type {Object<Game>} instance of the game */
+    /** @type {import("../Game.js").Game} instance of the game */
     this.game = game;
 
     // A sprite keeps its palette even after the player leaves. A null owner
@@ -19,7 +24,7 @@ export class Sprite {
     this.slot = Sprite.COMPUTER_PALETTE;
     this.ownerId = null;
 
-    /** @type {color} set the color based off of the slot */
+    /** @type {string} set the color based off of the slot */
     this.color = this.game.colors.colors[this.slot][0];
 
     /** @type {number} rotation degrees */
@@ -39,7 +44,6 @@ export class Sprite {
     /** @type {number} shape type, used for collisions */
     this.shapeType = 0;
 
-    //initialize the angle and the radAngle for the ship
     this.angle = 0;
 
     // the velocity of the sprite
@@ -201,9 +205,7 @@ export class Sprite {
     this.vy *= decelAmount;
   }
 
-  // TODO - redefined by WallCrawlerSprite to make sure the wall
-  // crawlers change directions when they hit the sidewall
-  // also implemented by HeatSeekerMissile
+  // Wall crawlers turn at a boundary and heat seekers override the same hook.
   handleCrash() {}
 
   /**
@@ -251,8 +253,8 @@ export class Sprite {
 
   /**
    * check if two sprites collide
-   * @param {Object<Sprite>} sprite - use this sprite's shapeRect
-   * @param {Object<Sprite>} sprite2 - use this sprite's polygon
+   * @param {Sprite} sprite - use this sprite's shapeRect
+   * @param {Sprite} sprite2 - use this sprite's polygon
    * @returns
    */
   isRectPolyCollision(sprite, sprite2) {
@@ -264,7 +266,7 @@ export class Sprite {
 
   /**
    * Check if this sprite is in collision with another sprite
-   * @param {Object<Sprite>} sprite
+   * @param {Sprite} sprite
    * @returns {Boolean} is the sprite in collision
    */
   isCollision(sprite) {
@@ -289,18 +291,18 @@ export class Sprite {
 
   /**
    * Calculate the point to aim at to lead a target
-   * @returns {Object<x:number,y:number>} the lead point location
+   * @returns {{x:number,y:number}} the lead point location
    */
   calcLead() {
     const user = this.game.gameNetLogic.clientUserManager.users.get(
       this.game.gameNetLogic.userId,
     );
-    if (this.leadPoint == null || this.leadPoint === undefined) {
+    if (this.leadPoint == null) {
       this.leadPoint = { x: 0, y: 0 };
     }
     let userSprite = user.userSprite;
-    this.leadPoint.x = userSprite.x + userSprite.vx * 15 - this.x;
-    this.leadPoint.y = userSprite.y + userSprite.vy * 15 - this.y;
+    this.leadPoint.x = userSprite.x + userSprite.vx * LEAD_TICKS - this.x;
+    this.leadPoint.y = userSprite.y + userSprite.vy * LEAD_TICKS - this.y;
     return this.leadPoint;
   }
 
@@ -329,16 +331,9 @@ export class Sprite {
     this.shouldRemoveSelf = true;
   }
 
-  // used to set up the global bounds for the map - consider moving this to the game constructor
-  // setGlobalBounds(width, height) {
-  //   globalBoundingRect = new Rectangle(0, 0, paramInt1, paramInt2);
-  //   g_centerX = paramInt1 / 2;
-  //   g_centerY = paramInt2 / 2;
-  // }
-
   setDegreeAngle(n) {
     this.angle = (n + 360) % 360;
-    this.radAngle = this.angle * 0.017453292519943295;
+    this.radAngle = this.angle * WHUtil.DTOR;
   }
 
   /**
@@ -403,7 +398,7 @@ export class Sprite {
    * There may be two types of polygon for a sprite
    * RotationalPolygon
    * Polygon
-   * @returns {Object<Polygon>} that is a polygon representing the sprite
+   * @returns {import("../Polygon.js").Polygon | undefined} that is a polygon representing the sprite
    */
   getPolygon() {
     if (this.rPoly != undefined) {
@@ -457,16 +452,6 @@ export class Sprite {
     } else {
       return this.getShapeRect().intersects(viewportRect);
     }
-  }
-
-  inGlobalBounds(x, y) {
-    if (this.game.globalBoundingRect == null) {
-      return false;
-    }
-    if (this.game.globalBoundingRect.contains(x, y)) {
-      return true;
-    }
-    return false;
   }
 
   /**

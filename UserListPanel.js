@@ -1,91 +1,48 @@
-/**
- * Display the users in the clientUserManager
- * in the Lobby
- */
+/** Keep one row per user ID, in arrival order, for the current lobby. */
 export class UserListPanel {
-  gamePanel;
-  clientUserManager;
+  rows = new Map();
 
   constructor(gamePanel) {
-    this.gamePanel = gamePanel;
-    this.clientUserManager = gamePanel.gameNetLogic.clientUserManager;
+    this.logic = gamePanel.gameNetLogic;
   }
 
   toHtml() {
-    const userListPanelDiv = document.createElement("div");
-    userListPanelDiv.className = "userListPanelDiv";
-    userListPanelDiv.id = "userListPanelDiv";
-
-    // add a table for the users
-    const userListPanelTable = document.createElement("table");
-    userListPanelTable.id = "userListPanelTable";
-    userListPanelTable.className = "userListPanelTable";
-
-    const tableHeaderRow = document.createElement("tr");
-    tableHeaderRow.className = "userElementHeader";
-
-    const clanHeader = document.createElement("th");
-    const usernameHeader = document.createElement("th");
-    const roomHeader = document.createElement("th");
-    const rankHeader = document.createElement("th");
-
-    clanHeader.innerText = "Clan";
-    usernameHeader.innerText = "User";
-    roomHeader.innerText = "Room";
-    rankHeader.innerText = "Rank";
-
-    tableHeaderRow.appendChild(clanHeader);
-    tableHeaderRow.appendChild(usernameHeader);
-    tableHeaderRow.appendChild(roomHeader);
-    tableHeaderRow.appendChild(rankHeader);
-
-    userListPanelTable.appendChild(tableHeaderRow);
-
-    this.clientUserManager.users.forEach((user) => {
-      const newRow = userListPanelDiv.insertRow(-1);
-      this.toHtml(newRow);
-    });
-
-    userListPanelDiv.appendChild(userListPanelTable);
-    return userListPanelDiv;
-  }
-
-  // method for modifying the html
-  // used when a user logs out
-  removeUserFromList(userId) {
-    this.users.delete(username);
-  }
-
-  // add the user to the panel
-  addUserToList(userId) {
-    const user = this.clientUserManager.users.get(userId);
-    if (user == null) {
-      return;
+    this.rows.clear();
+    const panel = document.createElement("div");
+    panel.className = panel.id = "userListPanelDiv";
+    this.table = document.createElement("table");
+    this.table.className = this.table.id = "userListPanelTable";
+    const header = this.table.insertRow();
+    header.className = "userElementHeader";
+    for (const title of ["Clan", "User", "Room", "Rank"]) {
+      const cell = document.createElement("th");
+      cell.textContent = title;
+      header.append(cell);
     }
-    // let newUserElement = new UserElement(this, username, clan, rank, icons);
-
-    // make a function to add a sorted element to the panel
-    // this.addSortedElement(newUserElement);
-
-    // TODO - check if the element is already on the userListPanel
-    // also add to the DOM here
-    let userListPanelTable = document.getElementById("userListPanelTable");
-    userListPanelTable.appendChild(user.toHtml());
+    panel.append(this.table);
+    for (const user of this.logic.clientUserManager.users.values()) this.update(user);
+    return panel;
   }
 
-  addSortedElement(element) {
-    // TODO - add an element to the user panel
-    // add the user element to the map in a sorted way
-    // use the username as the key and the value for now
-    this.users.set(element, element);
+  update(user, index = this.logic.clientRoomManager.roomIndex(user.roomId)) {
+    if (!this.table) return;
+    let row = this.rows.get(user.userId);
+    if (!row) {
+      row = this.table.insertRow();
+      row.className = "userElementRow";
+      row.id = user.userId;
+      for (let i = 0; i < 4; i++) row.insertCell();
+      this.rows.set(user.userId, row);
+    }
+    const values = [user.clan, user.username, index < 0 ? "-" : index, user.rank];
+    values.forEach((value, i) => {
+      const text = String(value ?? "");
+      if (row.cells[i].textContent !== text) row.cells[i].textContent = text;
+    });
   }
 
-  clearUsers() {
-    // create a new map for the users
-    this.users.clear();
-  }
-
-  setUserRank(username, rank) {
-    this.users.get(username).rank = rank;
+  remove(userId) {
+    this.rows.get(userId)?.remove();
+    this.rows.delete(userId);
   }
 }

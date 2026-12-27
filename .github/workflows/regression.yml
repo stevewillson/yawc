@@ -42,6 +42,10 @@ jobs:
             git show --check --oneline HEAD
           fi
           deno fmt --check tests/frame-probe.js tests/frame-probe.test.mjs tests/endurance.js .github/main-ruleset.json
+      - name: Lint browser modules and check the simulation clock
+        run: |
+          deno lint --rules-exclude=no-window,no-window-prefix,prefer-const *.js game sprites
+          deno check --check-js game/GameClock.js
       - run: deno check server/main.ts
       - run: deno test tests/*.mjs
       - run: node --test tests/*.mjs

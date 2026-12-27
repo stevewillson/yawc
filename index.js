@@ -1,7 +1,4 @@
 import { GamePanel } from "./GamePanel.js";
 
-// check here about logging in?
-let gamePanel;
-window.onload = function () {
-  gamePanel = new GamePanel();
-};
+// Wait for both sprite sheets before exposing the login screen.
+window.onload = () => new GamePanel();

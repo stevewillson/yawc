@@ -21,8 +21,6 @@ export class ClientRoomManager {
 
   constructor(gameNetLogic) {
     this.gameNetLogic = gameNetLogic;
-    // change to a array
-    // so that we have consistent indices
     this.rooms = [];
   }
 
@@ -44,10 +42,6 @@ export class ClientRoomManager {
 
     const room = new ClientRoom(this, roomPacket);
     this.rooms.push(room);
-    document.getElementById("roomListPanelDiv").appendChild(room.toHtml());
-    for (const id of members) {
-      document.getElementById(id).cells[2].textContent = String(this.rooms.length - 1);
-    }
     return room;
   }
 
@@ -55,16 +49,7 @@ export class ClientRoomManager {
     const index = this.roomIndex(targetRoomId);
     if (index < 0) return;
     this.rooms.splice(index, 1);
-    // Display numbers follow the lobby order. Network IDs stay unchanged.
-    for (let i = index; i < this.rooms.length; i++) {
-      const room = this.rooms[i];
-      room.setRoomIndex(i);
-      for (const id of room.userIds) {
-        if (id == null) continue;
-        const cell = document.getElementById(id)?.cells[2];
-        if (cell) cell.textContent = String(i);
-      }
-    }
+    return index;
   }
 
   getRoomById(roomId) {
@@ -94,14 +79,10 @@ export class ClientRoomManager {
         !isShipType(shipType) || (room.isTeamRoom ? ![1, 2].includes(teamId) : teamId !== 0) ||
         !room.addUser(userId, slot)) return false;
 
-    this.gameNetLogic.clientUserManager.addUserToRoom(roomId, userId, slot, shipType, teamId);
-    const cell = document.getElementById(`${roomId}-slot${slot}`);
-    cell.textContent = user.username;
-    cell.style.backgroundColor = "#FFFF00";
+    user.joinRoom(roomId, slot, shipType, teamId);
     return true;
   }
 
-  // call this from the gameNetLogic
   removeUserFromRoom(userId) {
     // get the room the user is currently in
     const user = this.gameNetLogic.clientUserManager.users.get(userId);
@@ -109,24 +90,8 @@ export class ClientRoomManager {
     const room = this.getRoomById(user.roomId);
     if (room?.getUserId(user.slot) !== userId) return;
 
-    // also set the html of the room?
-    const roomSlotElement = document.getElementById(
-      `${user.roomId}-slot${user.slot}`,
-    );
-    roomSlotElement.innerHTML = "Open Slot";
-    // remove the background color from the element
-    // when a user leaves
-    roomSlotElement.style.backgroundColor = "";
-
-    room.removeUser(userId);
-    this.gameNetLogic.clientUserManager.removeUserFromRoom(userId);
-
-    // check if there are any other usres in the room
-    // if not, then remove the room
-    if (room.numUsers() < 1) {
-      room.shouldRemove = true;
-      // remove from the display
-      document.getElementById(room.roomId).remove();
-    }
+    const slot = room.removeUser(userId);
+    user.leaveRoom();
+    return { room, slot, user };
   }
 }

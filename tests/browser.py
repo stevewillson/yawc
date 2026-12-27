@@ -92,6 +92,24 @@ def exercise(browser, url, port):
     a, b = login("Ada"), login("Ben")
     a.get_by_text("Create Room", exact=True).click()
     a.wait_for_selector("#GameCanvas")
+    assert a.locator("#lobbyPanelDiv").is_hidden()
+    # Refresh the same profile twice during a room visit. The original row must stay
+    # in place and rebuilding a populated panel must also work.
+    a.wait_for_function("document.querySelectorAll('.userElementRow').length === 2")
+    assert a.evaluate("""() => {
+      const logic = game.gameNetLogic;
+      const original = [...document.querySelectorAll('.userElementRow')];
+      const user = logic.clientUserManager.users.get(original[0].id);
+      const packet = JSON.stringify({type: 'userInfo', user: {
+        userId: user.userId, username: user.username, rank: 8, clan: '<b>Pilots</b>'
+      }});
+      logic.processPackets(packet);
+      logic.processPackets(packet);
+      const rows = document.querySelectorAll('.userElementRow');
+      return rows.length === 2 && original.every((row, i) => row === rows[i]) &&
+        rows[0].cells[0].textContent === '<b>Pilots</b>' && rows[0].cells[3].textContent === '8' &&
+        game.user.roomId === game.room.roomId;
+    }""")
     # The creator is already in the listing when its join confirmation arrives.
     # A replay must leave the running game and its input handlers intact.
     assert a.evaluate("""() => {
@@ -159,6 +177,11 @@ def exercise(browser, url, port):
 
     a.locator("#GameCanvas").dispatch_event("mousedown", {"clientX": 1, "clientY": 1})
     assert a.evaluate("clicks") == 5
+    a.evaluate("""() => {
+      const {lobbyPanel} = game.gameNetLogic.gamePanel;
+      document.querySelector('#userListPanelDiv').replaceWith(lobbyPanel.userListPanel.toHtml());
+    }""")
+    assert a.locator(".userElementRow").count() == 2
     c = login("Cam")
     c.click(".joinRoomButton")
     c.wait_for_function("""window.game && game.gameNetLogic.clientUserManager.users
@@ -186,6 +209,19 @@ def exercise(browser, url, port):
     a.wait_for_function("game.incomingCycle === 0")
     assert a.evaluate("game.mode === 'playing'")
 
+    # Wait for the server to replace a temporary clan while chat retains focus.
+    draft = c.locator("#chatPanelDiv input")
+    draft.fill("unfinished")
+    c.evaluate("""() => {
+      const logic = game.gameNetLogic;
+      const user = logic.clientUserManager.users.get(logic.userId);
+      logic.processPackets(JSON.stringify({type: 'userInfo',
+        user: {userId: user.userId, username: user.username, clan: 'temporary'}}));
+      logic.network.listUsers();
+    }""")
+    c.wait_for_function("""document.querySelectorAll('.userElementRow').length === 3 &&
+        !document.querySelector('#userListPanelTable').textContent.includes('temporary')""")
+    assert draft.input_value() == "unfinished" and draft.evaluate("el => el === document.activeElement")
     # Removing room zero must renumber both the join button and Cam's row.
     c.get_by_text("Create Room", exact=True).click()
     c.wait_for_selector("#GameCanvas")
@@ -231,6 +267,18 @@ def exercise(browser, url, port):
     assert a.evaluate("game.winningUserString") == "Gold Team WON"
     leave(b)
     leave(a)
+    # A detached canvas and the old keyboard controller must be inert.
+    for page in (a, b, c):
+        assert page.evaluate("""() => {
+          const before = clicks;
+          game.canvas.dispatchEvent(new MouseEvent('mousedown'));
+          const stats = game.showStats;
+          document.dispatchEvent(new KeyboardEvent('keydown', {code: 'F3'}));
+          return clicks === before && game.showStats === stats;
+        }""")
+    a.get_by_text("Logout", exact=True).click()
+    a.wait_for_selector("#loginPanelDiv")
+    assert a.locator("#lobbyPanelDiv, #roomPanelDiv").count() == 0
     assert not errors, errors
 
 

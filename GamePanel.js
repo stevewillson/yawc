@@ -3,102 +3,51 @@ import { LobbyPanel } from "./LobbyPanel.js";
 import { LoginPanel } from "./LoginPanel.js";
 import { RoomPanel } from "./RoomPanel.js";
 
-// GamePanel is a wrapper for the different displays
+/** Keep the lobby mounted during a game so chat and scroll position survive. */
 export class GamePanel {
-  lobbyPanel;
-  loginPanel;
-  roomPanel;
-  playingPanel;
-  gameNetLogic;
-
   constructor() {
-    // lobby panel
-    // playing panel (for the game)
-    // connection between the logic and the display
     this.gameNetLogic = new GameNetLogic(this);
-
-    // display for login and lobby
     this.loginPanel = new LoginPanel(this);
-    this.lobbyPanel = new LobbyPanel(this);
-    this.roomPanel = new RoomPanel(this);
-
+    this.login = this.loginPanel.toHtml();
+    document.body.append(this.login);
     this.showLogin();
   }
 
+  show(panel) {
+    for (const element of [this.login, this.lobby, this.room]) {
+      if (element) element.hidden = element !== panel;
+    }
+  }
+
   closeRoom() {
-    this.roomPanel.game?.stop();
-    document.getElementById("roomPanelDiv")?.remove();
-    this.roomPanel = new RoomPanel(this);
+    this.roomPanel?.game?.stop();
+    this.room?.remove();
+    this.room = this.roomPanel = null;
   }
 
   showLogin() {
-    document.getElementById("lobbyPanelDiv")?.remove();
     this.closeRoom();
-    let loginPanelDiv = document.getElementById("loginPanelDiv");
-    if (loginPanelDiv != undefined) {
-      loginPanelDiv.hidden = false;
-    } else {
-      loginPanelDiv = this.loginPanel.toHtml();
-      document.body.appendChild(loginPanelDiv);
-      loginPanelDiv.hidden = false;
-    }
+    this.lobby?.remove();
+    this.lobby = this.lobbyPanel = null;
+    this.show(this.login);
   }
 
   showLobby() {
-    // show the lobby
-    // draw user area in upper left
-    // User: USERNAME
-    // button - Instructions & Tips
-    // button - Missions    Clans
-    // button - Sign Up!    Logout
-
-    // clear the page
-    // need to wait until the
-
-    // hide the lobby and the room panel
-
-    const loginPanelDiv = document.getElementById("loginPanelDiv");
     this.closeRoom();
-    if (loginPanelDiv) loginPanelDiv.hidden = true;
-
-    let lobbyPanelDiv = document.getElementById("lobbyPanelDiv");
-
-    if (lobbyPanelDiv != undefined) {
-      lobbyPanelDiv.hidden = false;
-    } else {
-      lobbyPanelDiv = this.lobbyPanel.toHtml();
-      document.body.appendChild(lobbyPanelDiv);
+    if (!this.lobby) {
+      this.lobbyPanel = new LobbyPanel(this);
+      this.lobby = this.lobbyPanel.toHtml();
+      document.body.append(this.lobby);
     }
+    this.show(this.lobby);
   }
 
   showRoom() {
-    // shows a room with users inside
-    // allows selecting a ship
-    // shows the users name and bar across the top
-    // chat panel on the left of the screen for the game
-    // <!-- <main>
-    // <canvas id="GameCanvas"></canvas>
-    // </main> -->
-
-    // hide the lobby and the login panel
-    const loginPanelDiv = document.getElementById("loginPanelDiv");
-    const lobbyPanelDiv = document.getElementById("lobbyPanelDiv");
-    let roomPanelDiv = document.getElementById("roomPanelDiv");
-
-    if (loginPanelDiv != undefined || loginPanelDiv != null) {
-      loginPanelDiv.hidden = true;
+    if (!this.room) {
+      this.roomPanel = new RoomPanel(this);
+      this.room = this.roomPanel.toHtml();
+      document.body.append(this.room);
     }
-
-    // TODO - does not appear to hide the lobby Panel
-    if (lobbyPanelDiv != undefined || lobbyPanelDiv != null) {
-      lobbyPanelDiv.hidden = true;
-    }
-
-    if (roomPanelDiv != undefined || roomPanelDiv != null) {
-      roomPanelDiv.hidden = false;
-    } else {
-      roomPanelDiv = this.roomPanel.toHtml();
-      document.body.appendChild(roomPanelDiv);
-    }
+    this.show(this.room);
   }
 }

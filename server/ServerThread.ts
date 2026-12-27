@@ -297,7 +297,6 @@ export class ServerThread {
   }
 
   sendLobbyMessage(fromUserId: string, message: string) {
-    // 	byte opcode = isForLobby ? (byte)5 : (byte)18;
     const packet = {
       type: "lobbyMessage",
       fromUserId,
@@ -307,7 +306,6 @@ export class ServerThread {
   }
 
   sendRoomMessage(fromUserId: string, message: string) {
-    // 	byte opcode = isForLobby ? (byte)5 : (byte)18;
     const packet = {
       type: "roomMessage",
       fromUserId,
@@ -317,7 +315,6 @@ export class ServerThread {
   }
 
   sendPrivateMessage(fromUserId: string, toUserId: string, message: string) {
-    // 	byte opcode = 6;
     const packet = {
       type: "privateMessage",
       fromUserId,
@@ -336,8 +333,6 @@ export class ServerThread {
   }
 
   sendTeamChange(slot: number, teamId: number) {
-    // 	byte opcode = 80;
-    // 	byte opcode2 = 121;
     const packet = {
       type: "teamChange",
       slot,
@@ -365,7 +360,6 @@ export class ServerThread {
   }
 
   sendUserInfo(user: ServerUser) {
-    // byte opcode = 13;
     const packet = {
       type: "userInfo",
       user,
@@ -399,14 +393,11 @@ export class ServerThread {
   // send the current list of rooms
   sendRooms() {
     this.server.roomManager.rooms.forEach((room) => {
-      // if (room != null) {
       this.sendRoom(room);
-      // }
     });
   }
 
   sendUserLogout(userId: string) {
-    // 	byte opcode = 14;
     const packet = {
       type: "logout",
       userId,
@@ -415,8 +406,6 @@ export class ServerThread {
   }
 
   sendGameStart(roomId: string) {
-    // 	byte opcode = 80;
-    // 	byte opcode2 = 100;
 
     const room = this.server.roomManager.rooms.get(roomId);
     if (!room) return;
@@ -450,7 +439,6 @@ export class ServerThread {
   }
 
   sendIncorrectRoomPassword() {
-    // 	byte opcode = 103;
     const packet = {
       type: "incorrectRoomPassword",
     };
@@ -458,7 +446,6 @@ export class ServerThread {
   }
 
   sendLeaveRoom(userId: string) {
-    // 	byte opcode = 65;
     const packet = {
       type: "leaveRoom",
       userId,
@@ -492,8 +479,6 @@ export class ServerThread {
     toUserId: string,
     b2: number,
   ) {
-    // 	byte opcode1 = 80;
-    // 	byte opcode2 = 107;
     // send the powerup to the client
     const packet = {
       type: "receivePowerup",
@@ -512,8 +497,6 @@ export class ServerThread {
     powerups: unknown[],
     shipType: number,
   ) {
-    // 	byte opcode1 = 80;
-    // 	byte opcode2 = 106;
 
     // count the entries in the powerups that are not null
     let numPowerups = 0;
@@ -535,8 +518,6 @@ export class ServerThread {
   }
 
   sendUserEvent(eventString: string) {
-    // 	byte opcode1 = 80;
-    // 	byte opcode2 = 109;
     const packet = {
       type: "userEvent",
       eventString,
@@ -549,8 +530,6 @@ export class ServerThread {
     killerSlot: number | null,
     killCount: number,
   ) {
-    // 	byte opcode1 = 80;
-    // 	byte opcode2 = 110;
     const packet = {
       type: "userDestroyed",
       destroyedUserId,
@@ -561,8 +540,6 @@ export class ServerThread {
   }
 
   sendGameEnd(room: ServerRoom) {
-    // 	byte opcode1 = 80;
-    // 	byte opcode2 = room.isTeamRoom() ? (byte)112 : (byte)111;
     const packet = {
       type: "gameEnd",
       isTeamRoom: room.isTeamRoom,
@@ -593,10 +570,7 @@ export class ServerThread {
     }
     switch (operation) {
       case "noop": {
-        // TODO - check how to add a "pong" function
-        // to send a message back when the server
-        // sends a "ping"
-        // NOOP, heartbeat
+        // Legacy application heartbeat. WebSocket control frames are handled by Deno.
         break;
       }
 

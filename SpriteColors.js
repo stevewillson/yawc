@@ -23,7 +23,6 @@ export class SpriteColors {
         let saturation = SpriteColors.types[i][1];
         // for the lighteness
         // go between 75 and 25
-        // let lighteness = 1 - j * 0.04;
         let lighteness = 0.75 - j * 0.02;
         this.colors[i][j] = `hsl(${hue}turn ${saturation * 100}% ${
           lighteness * 100

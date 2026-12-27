@@ -24,3 +24,27 @@ A [sprite](../sprites/Sprite.js) keeps the owner's user ID separately from its p
 The server checks for a winner after deaths and departures. Clients receive the result and update the scoreboard. Client animation timing and the server's return to idle are independent. Wait for room status before starting another match. An empty room is removed.
 
 Run [browser tests](../tests/browser.py) for changes to input, rendering and rematches. Use the [endurance test](../tests/endurance.js) for connection or room lifecycle changes. See [quality checks](quality.md) for commands.
+
+## Client responsibilities
+
+The browser loads native modules from [index.js](../index.js). Serve the entire repository's client assets, including the `game/` directory, with their relative paths intact. The game helpers live under `game/` so deployments that proxy the entire `/client/` URL prefix to the WebSocket server can still serve them as static JavaScript. No bundle or protocol upgrade is required. Deploy these files together to avoid mixing old and new panel interfaces.
+
+- [GamePanel](../GamePanel.js) owns navigation. The login panel is reused. Each session gets a lobby and each room visit gets a fresh [RoomPanel](../RoomPanel.js). Leaving stops the game before discarding the room. Logging out releases the lobby.
+- [Network](../Network.js) manages the socket and JSON transport. [GameNetLogic](../GameNetLogic.js) dispatches events. [ClientUserManager](../ClientUserManager.js) updates profiles in place. [ClientRoomManager](../ClientRoomManager.js) validates membership before changing room slots and player state. Neither manager requires a DOM.
+- [LobbyPanel](../LobbyPanel.js) sends accepted changes to [UserListPanel](../UserListPanel.js) and [RoomListPanel](../RoomListPanel.js). User IDs key rows and room IDs key cards. A profile refresh preserves row order, chat focus and membership. Room deletion renumbers later cards and their members. Room labels are never network identifiers.
+- [ClientRoom](../ClientRoom.js) stores a validated snapshot and slots. [ClientUser](../ClientUser.js) stores the live player and draws the player's sidebar entry. UserInfo.js, UserState.js and sprites/ClientUser.js are compatibility exports of this same model.
+
+## Game coordinator
+
+[Game](../Game.js) coordinates room setup, simulation ticks, network events and the animation callback. Its public methods remain available to sprites and existing tests. The helpers use the same game state by reference.
+
+| Module | Contract |
+| --- | --- |
+| [InputController](../game/InputController.js) | Bind handlers once, attach on entry and detach on exit. Preserve taps between ticks and convert CSS coordinates to logical pixels. |
+| [GameClock](../game/GameClock.js) | Convert monotonic milliseconds to whole 60 Hz ticks. Carry fractions forward, limit catch-up to six ticks and draw ship previews at 20 Hz. |
+| [GameLayout](../game/GameLayout.js) | Share logical viewport and ship cell dimensions between painting and hit testing. |
+| [CollisionSystem](../game/CollisionSystem.js) | Traverse enemy and friendly maps in insertion order. Call the friendly handler first and preserve piercing behavior. |
+| [GameRenderer](../game/GameRenderer.js) | Paint the world, overlays and preview in the existing order. Reuse visibility computed by the simulation. |
+| [HUDRenderer](../game/HUDRenderer.js) | Refresh changed status bars and the optional FPS display. Repaint all sidebar rows when membership changes. |
+
+The browser lint command checks root modules, client helpers and sprites. It permits browser globals and leaves legacy variable declarations alone. The clock is checked with JSDoc types independently of untyped browser modules.
