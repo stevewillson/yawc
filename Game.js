@@ -84,12 +84,6 @@ export class Game {
     this.requestSidebar(true);
     this.refreshUserBar = true;
 
-    // load audio files
-    this.fireSound = new Audio("./sound/fire.mp3");
-    this.explosionSound = new Audio("./sound/explosion.mp3");
-    this.powerupSound = new Audio("./sound/magic.mp3");
-    this.thrustSound = new Audio("./sound/thrust.mp3");
-
     this.tick = this.gameLoop.bind(this);
     this.controls = new InputController(this);
     this.frame = null;
@@ -506,6 +500,7 @@ export class Game {
       return;
     }
     portalSprite.genBadPowerupEffect(powerupType, fromUserId, b2);
+    this.gameNetLogic.effects?.play("incoming");
     this.incomingCycle = INCOMING_BANNER_TICKS;
     this.incomingIconCycle = 160;
     // The sender can leave while the banner is still visible.
@@ -600,6 +595,9 @@ export class Game {
 
         // Waiting for opponents must not advance difficulty or spawn timers.
         this.resetClock();
+        this.roundKills = this.user.kills;
+        this.roundWins = this.user.wins;
+        this.gameNetLogic.effects?.play("portal");
         this.mode = "playing";
         this.requestSidebar(true);
         this.refreshUserBar = true;
@@ -644,6 +642,14 @@ export class Game {
       }
 
       case "gameEnd": {
+        const session = this.gameNetLogic.session;
+        if (session && this.mode === "playing") {
+          const slot = this.user.slot;
+          session.rounds++;
+          session.wins += Math.max(0, (gamePacket.wins?.[slot] ?? this.user.wins) - this.roundWins);
+          session.kills += Math.max(0, (gamePacket.kills?.[slot] ?? this.user.kills) - this.roundKills);
+          this.gameNetLogic.gamePanel.lobbyPanel.showStats(session);
+        }
         const isTeamRoom = gamePacket.isTeamRoom;
         const winnerSlot = gamePacket.winnerSlot;
 

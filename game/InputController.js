@@ -50,8 +50,17 @@ export function releaseControls(game) {
   }
 }
 
+const ALTERNATE = new Map([
+  ["KeyA", "left"], ["KeyW", "up"], ["KeyD", "right"],
+  ["Space", "spacebar"], ["KeyF", "fKey"], ["KeyE", "special"],
+]);
+
+function action(game, code) {
+  return (game.gameNetLogic?.effects?.alternate ? ALTERNATE : CONTROLS).get(code);
+}
+
 export function onkeyup(game, e) {
-  const key = CONTROLS.get(e.code);
+  const key = action(game, e.code);
   if (key) game.input[key] = false;
 }
 
@@ -68,7 +77,7 @@ export function onkeydown(game, e) {
     game.statsFrames = 0;
     return;
   }
-  const key = CONTROLS.get(e.code);
+  const key = action(game, e.code);
   if (!key || game.mode !== "playing" || game.user.gameOver) return;
   e.preventDefault();
   if (e.repeat || game.input[key]) return;

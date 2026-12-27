@@ -86,15 +86,37 @@ export class RoomPanel {
       this.gamePanel.gameNetLogic.network.startGame(user.roomId);
 
     const toggleSoundButton = document.createElement("button");
-    const logic = this.gamePanel.gameNetLogic;
-    toggleSoundButton.textContent = logic.soundOn ? "Sound off" : "Sound on";
+    const effects = this.gamePanel.gameNetLogic.effects;
     toggleSoundButton.id = "toggleSoundButton";
     toggleSoundButton.className = "roomButton";
-
-    toggleSoundButton.onclick = () => {
-      logic.soundOn = !logic.soundOn;
-      toggleSoundButton.textContent = logic.soundOn ? "Sound off" : "Sound on";
+    const sync = () => {
+      toggleSoundButton.textContent = effects.muted ? "Sound on" : "Mute";
     };
+    sync();
+    toggleSoundButton.onclick = () => {
+      effects.unlock();
+      effects.muted = !effects.muted;
+      effects.save();
+      sync();
+    };
+    const volume = document.createElement("input");
+    volume.type = "range";
+    volume.setAttribute("aria-label", "Effects volume");
+    volume.value = String(effects.volume * 100);
+    volume.oninput = () => {
+      effects.unlock();
+      effects.volume = Number(volume.value) / 100;
+      effects.save();
+    };
+    const label = document.createElement("label");
+    const reduced = document.createElement("input");
+    reduced.type = "checkbox";
+    reduced.checked = effects.reduced;
+    reduced.onchange = () => {
+      effects.reduced = reduced.checked;
+      effects.save();
+    };
+    label.append(reduced, "Fewer effects");
 
     const instructionsButton = document.createElement("button");
     instructionsButton.innerText = "Instructions & Tips";
@@ -120,8 +142,19 @@ export class RoomPanel {
       userArea.appendChild(team);
     }
     userArea.appendChild(startGameButton);
-    userArea.appendChild(toggleSoundButton);
-    userArea.appendChild(instructionsButton);
+    userArea.append(toggleSoundButton, volume, label);
+    const layout = document.createElement("select");
+    layout.setAttribute("aria-label", "Controls");
+    layout.add(new Option("Arrows · D special", "classic"));
+    layout.add(new Option("WAD · E special", "alternate"));
+    layout.value = effects.alternate ? "alternate" : "classic";
+    layout.onchange = () => {
+      this.game.releaseControls();
+      effects.alternate = layout.value === "alternate";
+      effects.save();
+      layout.blur();
+    };
+    userArea.append(layout, instructionsButton);
     userArea.appendChild(leaveRoomButton);
 
     return userArea;

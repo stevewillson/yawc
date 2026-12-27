@@ -3,6 +3,7 @@ import { parsePacket } from "./Protocol.js";
 import { RoomStatus } from "./RoomStatus.js";
 import { ClientRoomManager } from "./ClientRoomManager.js";
 import { ClientUserManager } from "./ClientUserManager.js";
+import { Effects } from "./Effects.js";
 import { Network } from "./Network.js";
 
 export class GameNetLogic {
@@ -16,19 +17,24 @@ export class GameNetLogic {
     this.roomId = undefined;
     this.network = undefined;
 
-    this.soundOn = true;
+    this.effects = new Effects();
   }
 
   login(username, address) {
     if (this.network) return;
+    this.effects.unlock();
+    this.gamePanel.connection(this.retry ? "Reconnecting…" : "Connecting…");
     this.network = new Network(this);
     this.network.login(1, 0, 1, username, address);
   }
 
-  logout(message = "") {
+  logout(message = "", interrupted = false) {
+    this.retry = interrupted;
+    this.gamePanel.connection(interrupted ? "Connection interrupted" : "Disconnected");
     this.network?.disconnect();
     this.network = null;
     this.roomId = this.userId = this.username = null;
+    this.session = null;
     this.clientUserManager.users.clear();
     this.clientRoomManager.rooms = [];
     this.gamePanel.showLogin();
@@ -38,6 +44,7 @@ export class GameNetLogic {
   finishLogin(userId, username) {
     this.userId = userId;
     this.username = username;
+    this.session = { rounds: 0, wins: 0, kills: 0 };
     this.roomId = null;
     this.gamePanel.showLobby();
 
@@ -57,7 +64,7 @@ export class GameNetLogic {
     if (this.roomId !== roomId) return;
     const panel = this.gamePanel.roomPanel;
     panel.setTeamEnabled?.(status === RoomStatus.IDLE);
-    if (status === RoomStatus.COUNTDOWN && this.soundOn) panel.game.fireSound.play();
+    if (status === RoomStatus.COUNTDOWN) this.effects.play("fire");
     if (status === RoomStatus.GAMEOVER) panel.game.gameOver = true;
   }
 
@@ -72,9 +79,15 @@ export class GameNetLogic {
         break;
       }
 
+      case "pong":
+        this.network?.pong();
+        break;
       case "loginSuccess": {
         if (typeof packetJSON.userId !== "string" || !packetJSON.userId ||
             typeof packetJSON.username !== "string" || this.userId != null) break;
+        this.retry = false;
+        this.network?.connected(packetJSON.heartbeat === true);
+        this.gamePanel.connection("Connected");
         this.finishLogin(packetJSON.userId, packetJSON.username);
         break;
       }
@@ -219,8 +232,14 @@ export class GameNetLogic {
       case "privateMessage": {
         const sender = this.clientUserManager.users.get(packetJSON.fromUserId);
         if (!sender) break;
-        const label = type === "privateMessage" ? "[Private] " : "";
-        this.gamePanel.lobbyPanel.chatPanel.append(label + sender.username, packetJSON.message);
+        let label = sender.username;
+        if (type === "privateMessage") {
+          const recipient = this.clientUserManager.users.get(packetJSON.toUserId);
+          label = sender.userId === this.userId
+            ? "[Private to " + (recipient?.username ?? "departed player") + "]"
+            : "[Private] " + label;
+        }
+        this.gamePanel.lobbyPanel.chatPanel.append(label, packetJSON.message);
         break;
       }
 

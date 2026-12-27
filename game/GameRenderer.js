@@ -54,12 +54,13 @@ export function draw(game, context) {
     context.fillStyle = "black";
     context.fillRect(0, 0, game.canvas.width, game.canvas.height);
 
-    drawStars(game, context, "gray", game.narrowStar);
+    const reduced = game.gameNetLogic.effects?.reduced;
+    if (!reduced) drawStars(game, context, "gray", game.narrowStar);
     // draw pointers to other wormholes
     game.drawPointers(context, viewportRect);
     context.translate(-viewportRect.x, -viewportRect.y);
     drawBorder(game, context);
-    drawStars(game, context, "white", game.star);
+    if (!reduced) drawStars(game, context, "white", game.star);
     drawRing(game, context);
 
     const room = game.gameNetLogic.clientRoomManager.getRoomById(
@@ -121,6 +122,7 @@ export function draw(game, context) {
   }
   if (user.teamId != 0) {
     context.font = "12px helvetica";
+    context.textAlign = "left";
     context.fillStyle = ClientRoomManager.TEAM_COLORS[user.teamId];
     context.fillText(
       `${ClientRoomManager.TEAM_NAMES[user.teamId]} member`,
@@ -248,7 +250,8 @@ function drawBorder(game, context) {
 }
 
 function drawIntro(game, context) {
-  context.fillStyle = "#C0C0C0";
+  context.textAlign = "center";
+  context.fillStyle = "#343039";
   context.fillRect(
     game.introX,
     game.introY,
@@ -259,15 +262,15 @@ function drawIntro(game, context) {
   context.fillStyle = "white";
   context.font = "14px helvetica";
   context.fillText(
-    "yawc Ship Selection",
-    game.introX + 100,
+    "Ship selection",
+    game.introX + game.intro.width / 2,
     game.introY + 16,
   );
 
   context.font = "12px helvetica";
   context.fillText(
     "Choose a ship by clicking on it.",
-    game.introX + 100,
+    game.introX + game.intro.width / 2,
     game.introY + 28,
   );
 
@@ -326,8 +329,8 @@ function drawIntro(game, context) {
   );
 
   let description = UserSprite.shipDescriptions[game.userShipType];
-  let textX = centerX - 40;
-  let textY = lineY + 10;
+  const textX = centerX - 40;
+  const textY = lineY + 10;
   context.beginPath();
   context.fillStyle = "white";
   context.textAlign = "left";

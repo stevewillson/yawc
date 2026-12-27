@@ -82,29 +82,7 @@ export class BulletSprite extends Sprite {
       if (this.isPowerup) {
         WHUtil.drawCenteredCircle(context, 0, 0, 20);
 
-        let shiftedNumber = this.powerupType - 6;
-        let powerupNumber;
-        if (shiftedNumber <= 0) {
-          powerupNumber = 0;
-        } else {
-          powerupNumber = shiftedNumber;
-        }
-
-        let img = WHUtil.smallPowerups;
-        let imgWidth = 21;
-        let imgHeight = 17;
-
-        context.drawImage(
-          img,
-          powerupNumber + powerupNumber * imgWidth + 1,
-          1,
-          imgWidth,
-          imgHeight - 2,
-          -8,
-          -5,
-          imgWidth,
-          imgHeight - 2,
-        );
+        WHUtil.drawSmallPowerup(context, this.powerupType, -8, -5);
       }
 
       context.moveTo(0, 0);

@@ -345,6 +345,7 @@ export class ServerThread {
     if (!this.user) return;
     const packet = {
       type: "loginSuccess",
+      heartbeat: true,
       userId: this.user.userId,
       username: this.user.username,
     };
@@ -569,6 +570,11 @@ export class ServerThread {
       if (!packetJSON.message) return;
     }
     switch (operation) {
+      case "ping": {
+        this.sendPacket({ type: "pong" });
+        break;
+      }
+
       case "noop": {
         // Legacy application heartbeat. WebSocket control frames are handled by Deno.
         break;

@@ -4,7 +4,7 @@ A multiplayer space shooter for **2–8 players** in a web browser. Each pilot f
 
 [Play on the experimental server](https://yetanotherwormholeclone.com) · [Host a game](#host-a-game) · [Controls](#controls)
 
-![A Hunter fires a missile salvo between three opponents’ labeled wormholes while a gunship approaches from the left.](readme_images/game_screenshot.png)
+![A Hunter fires a missile salvo below two visible wormholes.](readme_images/game_screenshot.png)
 
 ## Start a match
 
@@ -17,6 +17,10 @@ A multiplayer space shooter for **2–8 players** in a web browser. Each pilot f
 
 Use **Create Room Options** to choose four or eight slots, a small, medium or large board, free-for-all or team play, and an optional password. Press **Enter** to send a message in the lobby or room chat.
 
+Click another pilot’s name in the lobby to view their current room scores or send a private message. The lobby tracks your completed rounds, wins and kills until logout or disconnection.
+
+If the connection drops, wait for the server to return and click **Login** again. Your name and address stay in the form. Reconnecting starts a fresh session. If artwork fails to load, numbered icons let you keep playing until you reload.
+
 ## Controls
 
 | Key | Action |
@@ -27,6 +31,8 @@ Use **Create Room Options** to choose four or eight slots, a small, medium or la
 | F | Launch the most recently collected offensive powerup |
 | D | Activate your ship’s special ability, if equipped |
 | F3 | Show or hide the frame rate and sprite count |
+
+Choose **WAD · E special** in the room to turn with A and D, thrust with W and use your special with E. Space and F stay the same. **Fewer effects** hides stars and reduces explosion rings. The browser remembers the layout, effects, mute and volume settings when local storage is available.
 
 **Your first attack.** Shoot a wormhole with the main gun until it drops a pickup. Fly over the pickup to collect it. Some items take effect immediately, such as extra health or a shield. Offensive items go into the five-slot inventory above the arena. Aim at the wormhole labeled with your opponent’s name and press **F**. The shot has to enter the wormhole to reach that player.
 
@@ -114,6 +120,8 @@ The browser suite starts temporary local servers and exercises all eight ships, 
 python3 -m pip install -r tests/requirements.txt
 python3 -m playwright install chromium
 python3 tests/browser.py
+python3 tests/experience.py
+python3 tests/frame_profile.py
 python3 tests/heavy.py --runs 3 --compare tests/baseline.json
 ```
 

@@ -28,6 +28,8 @@ html,
 [hidden] { display: none !important; }
 
 .lobbyDiv {
+    min-height: calc(100vh - 26px);
+    grid-template-columns: minmax(210px, 1fr) 2fr;
     background-color: #735A49;
 }
 
@@ -109,9 +111,35 @@ html,
 /* Window changes resize the presentation without restarting the game. */
 .roomDiv { grid-template-columns: 150px minmax(0, 1fr) 144px; }
 .playfield { min-width: 0; align-content: start; }
-#GameCanvas { width: min(100%, calc((100vh - 49px) * 1.5)); height: auto; }
+#GameCanvas { height: auto; width: min(100%, calc((100vh - 82px) * 1.5)); }
 #UserStatusCanvas { max-width: 100%; }
 @media (max-width: 760px) {
     .roomDiv { grid-template-columns: 1fr 1fr; }
     .playfield { grid-column: 1 / -1; grid-row: 1; }
 }
+
+body { align-content: start; margin: 0; background: #160c0a; color: #fcd385; }
+#connection { background: #24120e; padding: 4px 10px; color: #ffd997; text-align: center; }
+.loginPanelDiv { color: #170f0b; padding: 10px; }
+.roomDiv { background: #3f1710; }
+.roomDiv > div:first-child { padding: 4px; }
+.roomDiv button, .roomDiv select, .roomDiv label { display: block; width: 100%; margin-bottom: 5px; }
+.roomDiv select { background: #ffda84; font-weight: bold; }
+.roomDiv select:has(option[value="2"]:checked) { background: #a4caff; }
+.roomDiv input[type=range] { width: 94%; accent-color: #ffd34d; }
+button { cursor: pointer; }
+button:hover { filter: brightness(1.2); }
+:focus-visible { outline: 2px solid #65eaff; outline-offset: 1px; }
+.userElementRow td { text-align: center; }
+.userElementRow td:nth-child(2) { text-align: left; }
+.profile { font: inherit; background: transparent; color: inherit; border: 0; text-decoration: underline; }
+.profile:hover { color: white; }
+.roomElementTable td { text-align: center; padding: 4px; }
+.roomElementTable td:first-child { color: white; }
+.roomElementTable td:not(:first-child) { background: #d3b88a; }
+.lobbyDiv > div { padding: 10px; min-width: 0; }
+.lobbyPanel { border-radius: 6px; padding: 6px; margin-top: 6px; }
+.userListPanelTable, .roomElementTable { width: 100%; }
+#chatPanelDiv input { box-sizing: border-box; width: 100%; }
+#roomChatPanel { box-sizing: border-box; }
+.lobbyButton, .roomButton { padding: 5px 8px; }

@@ -13,13 +13,11 @@ export class ExplosionSprite extends Sprite {
 
     this.slotNumber = slotNumber;
 
-    if (this.game.gameNetLogic.soundOn) {
-      this.game.explosionSound.play();
-    }
+    this.game.gameNetLogic.effects?.play("explosion");
   }
 
   drawSelf(context) {
-    for (let i = 0; i < ExplosionSprite.RINGS; i++) {
+    for (let i = 0; i < ExplosionSprite.RINGS; i += this.game.gameNetLogic.effects?.reduced ? 2 : 1) {
       // max specifies the color of the explosion ring
       let max = Math.max(Math.min(19, i + this.spriteCycle - 10), 0);
       context.strokeStyle = this.game.colors.colors[this.slotNumber][max];

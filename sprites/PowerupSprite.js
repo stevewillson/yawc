@@ -160,9 +160,7 @@ export class PowerupSprite extends Sprite {
   }
 
   givePowerupTo(userSprite) {
-    if (this.game.gameNetLogic.soundOn) {
-      this.game.powerupSound.play();
-    }
+    this.game.gameNetLogic.effects?.play("pickup");
     switch (this.powerupType) {
       case 0: {
         userSprite.upgradeShot();

@@ -171,6 +171,9 @@ def exercise(browser, url, port):
         a.wait_for_function("game.mode === 'gameOver'")
         a.wait_for_function("game.mode === 'waiting' && game.room.status === 'idle'")
         assert a.evaluate("[game.user.wins, game.user.kills]") == [score, score]
+        assert a.evaluate("game.gameNetLogic.session") == {"rounds": score, "wins": score, "kills": score}
+        assert a.evaluate("""performance.getEntriesByType('resource')
+            .filter(entry => entry.name.includes('powerups-ex.png')).length""") == 2
         for page, previous in zip((a, b), before_calls):
             metrics = page.evaluate("({calls: loopProbe.calls, duplicates: loopProbe.duplicates})")
             assert metrics["calls"] - previous > 10 and metrics["duplicates"] == 0, metrics
