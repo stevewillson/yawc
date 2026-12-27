@@ -63,3 +63,20 @@ The additional Chromium samples report milliseconds per pass. Use the same brows
 | `beamIntersections` | Check eight charged beams against 200 pickup-sized rectangles | 10 |
 
 The beam sample fixes the attack angles and reports how many rectangles intersect the beams. The search and beam samples isolate geometric work from pickup collection and damage.
+
+## Phase 9 extraction check
+
+Compared with main at `e3b53b4` on Linux x86_64 using Chromium 156.0.8078.79. Both versions ran the same seeded workloads on the same host. Each cell gives median / p95 in milliseconds per pass. The fresh-page comparison alternated revisions in groups of four (main, branch, branch, main) for ten runs each. The warm comparison reused one page per revision after one unmeasured run each, with eight measured runs per revision in reverse order. Every hit count matched the checked-in reference.
+
+| Scene | Main fresh | Phase 9 fresh | Main warm | Phase 9 warm | Hits |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 120 × 80 | 0.175 / 0.625 | 0.185 / 1.140 | 0.185 / 0.510 | 0.195 / 0.350 | 15 |
+| 400 × 200 | 1.495 / 2.725 | 1.525 / 3.095 | 1.780 / 2.905 | 1.765 / 2.675 | 61 |
+| 400 × 200 clustered | 0.620 / 1.015 | 0.630 / 0.880 | 0.745 / 1.045 | 0.705 / 0.990 | 193 |
+| 400 × 8 polygons | 0.090 / 0.280 | 0.075 / 0.245 | 0.060 / 0.160 | 0.050 / 0.105 | 2 |
+| Eight portals | 1.310 / 2.250 | 1.250 / 2.300 | 1.260 / 2.490 | 1.280 / 2.350 | — |
+| Mine movement | 0.003 / 0.029 | 0.003 / 0.032 | 0.002 / 0.005 | 0.002 / 0.007 | — |
+| Scarab search | 0.170 / 0.365 | 0.165 / 0.335 | 0.155 / 0.300 | 0.160 / 0.295 | — |
+| Beam intersections | 0.065 / 0.230 | 0.085 / 0.225 | 0.050 / 0.235 | 0.065 / 0.160 | 42 |
+
+The fresh-page collision p95 increases did not recur on warm pages. Beam median time increased by about 30% in both comparisons (0.015–0.020 ms). Mine movement p95 increased by 0.002–0.003 ms. Both deserve monitoring against the 10% advisory threshold. The beam sample calls beam geometry directly and bypasses the extracted collision traversal. These comparisons do not establish the cause of the timing differences.

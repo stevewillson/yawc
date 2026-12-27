@@ -122,15 +122,7 @@ export class PowerupSprite extends Sprite {
       this.colors.colors[this.ctype][this.spriteCycle % 20],
     );
 
-    // TODO - set the image background color to black
-    let shiftedNumber = this.powerupType - 2;
-    let powerupNumber;
-    if (shiftedNumber <= 0) {
-      powerupNumber = 0;
-    } else {
-      powerupNumber = shiftedNumber;
-    }
-    // get the image
+    const powerupNumber = Math.max(0, this.powerupType - 2);
     let img = WHUtil.powerups;
     let imgWidth = 28;
     let imgHeight = 30;

@@ -1,5 +1,4 @@
 import { MAX_PASSWORD } from "./Protocol.js";
-// import { RoomListPanel from "./RoomListPanel.js";
 import { ChatPanel } from "./ChatPanel.js";
 import { RoomListPanel } from "./RoomListPanel.js";
 import { UserListPanel } from "./UserListPanel.js";
@@ -12,47 +11,54 @@ export class LobbyPanel {
   gamePanel;
 
   constructor(gamePanel) {
-    // this.vURLButtons = new Vector();
-    // this.cfTablePanel = skin.generateCFTablePanel(listener);
-    // this.cfUserPanel = skin.generateCFUserPanel(listener);
-    // this.cfChatPanel = skin.generateCFChatPanel(listener);
-    // this.add(this.cfTablePanel);
-    // this.add(this.cfUserPanel);
-    // this.add(this.cfChatPanel);
-    // this.cfBtnLogout = skin.generateCFButton("Logout", listener, 1);
-    // this.cfBtnCreateTable = skin.generateCFButton("Create Table", listener, 3);
-    // this.cfBtnCreateTableOptions = skin.generateCFButton(
-    //   "Create Table Options",
-    //   listener,
-    //   4
-    // );
-    // this.add(this.cfBtnLogout);
-    // this.add(this.cfBtnCreateTable);
-    // this.add(this.cfBtnCreateTableOptions);
     this.gamePanel = gamePanel;
     this.gameNetLogic = gamePanel.gameNetLogic;
-    this.roomListPanel = new RoomListPanel(
-      this.gamePanel,
-      this.gameNetLogic.clientRoomManager,
-    );
-    this.userListPanel = new UserListPanel(
-      this.gamePanel,
-      this.gameNetLogic.clientUserManager,
-    );
+    this.roomListPanel = new RoomListPanel(gamePanel);
+    this.userListPanel = new UserListPanel(gamePanel);
     this.chatPanel = new ChatPanel(this.gamePanel);
   }
 
-  updateUsername(username) {
-    document.getElementById("loggedInUsername").innerText = `User: ${username}`;
+  updateUser(user) {
+    this.userListPanel.update(user);
+    if (user.roomId == null) return;
+    const room = this.gameNetLogic.clientRoomManager.getRoomById(user.roomId);
+    if (room) this.roomListPanel.updateSlot(room, user.slot);
   }
 
-  // create user area here
+  updateMembership(user, room, slot) {
+    this.userListPanel.update(user);
+    this.roomListPanel.updateSlot(room, slot);
+  }
+
+  refreshRoomNumbers(room, index) {
+    for (const id of room.userIds) {
+      const user = this.gameNetLogic.clientUserManager.users.get(id);
+      if (user) this.userListPanel.update(user, index);
+    }
+  }
+
+  addRoom(room) {
+    const index = this.gameNetLogic.clientRoomManager.roomIndex(room.roomId);
+    this.roomListPanel.add(room, index);
+    this.refreshRoomNumbers(room, index);
+  }
+
+  removeRoom(roomId, index) {
+    this.roomListPanel.remove(roomId, index);
+    const rooms = this.gameNetLogic.clientRoomManager.rooms;
+    for (let i = index; i < rooms.length; i++) this.refreshRoomNumbers(rooms[i], i);
+  }
+
+  joinRoom(room) {
+    const password = room.isPrivate ? window.prompt("Room password") : "";
+    if (password !== null) this.gameNetLogic.network.joinRoom(room.roomId, password);
+  }
+
+  showPasswordError() {
+    window.alert("Incorrect room password");
+  }
+
   userAreaHtml() {
-    // colors for text - #C09760
-    // color for background - #735A49
-    // panel backgrounds - #3F1710
-    // mouse over button color - #FCD39C
-    // TODO - change the color of the button on hover
     const userArea = document.createElement("div");
     const usernameText = document.createElement("p");
     usernameText.id = "loggedInUsername";
@@ -66,32 +72,27 @@ export class LobbyPanel {
     instructionsButton.innerText = "Instructions & Tips";
     instructionsButton.className = "lobbyButton";
 
-    // instructionsButton.onclick = () => this.processLogin();
 
     const signupButton = document.createElement("button");
     signupButton.innerText = "Sign Up!";
     signupButton.className = "lobbyButton";
 
-    // signupButton.onclick = () => this.processLogin();
 
     const missionsButton = document.createElement("button");
     missionsButton.innerText = "Missions";
     missionsButton.className = "lobbyButton";
 
-    // missionsButton.onclick = () => this.processLogin();
 
     const clansButton = document.createElement("button");
     clansButton.innerText = "Clans";
     clansButton.className = "lobbyButton";
 
-    // clansButton.onclick = () => this.processLogin();
 
     const logoutButton = document.createElement("button");
     logoutButton.innerText = "Logout";
     logoutButton.onclick = () => this.gameNetLogic.logout();
     logoutButton.className = "lobbyButton";
 
-    // logoutButton.onclick = () => this.processLogin();
 
     const buttonTable = document.createElement("table");
     const firstRow = document.createElement("tr");
@@ -169,11 +170,6 @@ export class LobbyPanel {
   }
 
   toHtml() {
-    // used to return HTML that will show the lobby
-    // include click handlers for the various items
-    // TODO
-
-    // set the layout to a grid layout two columns
     const lobbyPanelDiv = document.createElement("div");
     lobbyPanelDiv.className = "lobbyDiv";
     lobbyPanelDiv.id = "lobbyPanelDiv";
@@ -198,32 +194,5 @@ export class LobbyPanel {
     lobbyPanelDiv.appendChild(rightDiv);
 
     return lobbyPanelDiv;
-
-    // Users Area below on left
-    // Clan / User / Table / Rank
-    // show Ranking Key on Bottom
-    // on right column
-    // buttons - Create Table / Create Table Options
-    // Tables
-    // Join Table
-    // show the users in the table
-    // below
-    // Chat
-    // Instructions:
-    // Click on a table to jump into a game.
-    // (green text) Green tables are collecting users.
-    // (yellow text) Yellow tables are about to start.
-    // (red text) Red tables are playing
-    // Type '/help' to list chat commands
-    // -----------------------------------
-    // Welcome to Wormhole Redux! Enjoy your stay :)
-    // This is a version with no permanent accounts and no ranked games.
-    // For chat
-    // Help: this message
-    // Whisper: /whisper [username]
-    // Reply /reply [message]
-    // Ignore: /ignore [username]
-    // Unignore: /unignore [username]
-    // at the bottom there is a text box titled "Say:" with a field to type a chat
   }
 }

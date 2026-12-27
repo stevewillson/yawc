@@ -25,7 +25,7 @@ export class Network {
         type: "login", username, gameId, majorVersion, minorVersion, clientVersion: PROTOCOL_VERSION,
       });
     };
-    socket.onmessage = (e) => this.processPackets(e.data);
+    socket.onmessage = (e) => this.gameNetLogic.processPackets(e.data);
   }
 
   connectionLost(socket) {
@@ -49,10 +49,6 @@ export class Network {
     }
   }
 
-  processPackets(packet) {
-    this.gameNetLogic.processPackets(packet);
-  }
-
   joinRoom(roomId, password) {
     let roomPassword = "";
     if (password != null) {
@@ -62,13 +58,6 @@ export class Network {
       type: "joinRoom",
       roomId,
       password: roomPassword,
-    };
-    this.sendPacket(packet);
-  }
-
-  sendNoop() {
-    const packet = {
-      type: "noop",
     };
     this.sendPacket(packet);
   }
@@ -83,7 +72,6 @@ export class Network {
     allShips = true,
     allPowerups = true
   ) {
-    console.log(`Sending a packet to create a new room`);
     const packet = {
       type: "createRoom",
       isRanked,
@@ -99,10 +87,6 @@ export class Network {
     this.sendPacket(packet);
   }
 
-  createRoomDefault(password, isRanked) {
-    this.createRoom(password, isRanked, false, false, 3, false, false, false);
-  }
-
   disconnect() {
     if (!this.socket) return;
     const socket = this.socket;
@@ -111,7 +95,7 @@ export class Network {
     if (socket.readyState < WebSocket.CLOSING) socket.close();
   }
 
-  sendLobbyMessage(fromUserId, message) {
+  sendLobbyMessage(message) {
     const packet = {
       type: "lobbyMessage",
       message,
@@ -119,7 +103,7 @@ export class Network {
     this.sendPacket(packet);
   }
 
-  sendRoomMessage(fromUserId, message) {
+  sendRoomMessage(message) {
     const packet = {
       type: "roomMessage",
       message,
@@ -154,7 +138,6 @@ export class Network {
 
   listUsers() {
     // request a list of users from the server
-    // this.sendGeneric((byte)9, (short)(-2));
     const packet = {
       type: "listUsers",
     };
@@ -163,7 +146,6 @@ export class Network {
 
   listRooms() {
     // request a list of rooms from the server
-    // this.sendGeneric((byte)50, (short)(-2));
     const packet = {
       type: "listRooms",
     };
@@ -171,7 +153,6 @@ export class Network {
   }
 
   leaveRoom() {
-    // this.sendGeneric((byte)22, (short)(-2));
     const packet = {
       type: "leaveRoom",
     };

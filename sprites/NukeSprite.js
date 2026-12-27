@@ -44,7 +44,6 @@ export class NukeSprite extends Sprite {
         context.arc(this.x, this.y, 15, 0, 2 * Math.PI);
         context.fill();
 
-        // context.fillStyle = "black";
         context.fillStyle = "red";
         context.font = "20pt helvetica";
         context.textAlign = "center";

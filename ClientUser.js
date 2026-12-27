@@ -3,24 +3,9 @@ import { ClientRoomManager } from "./ClientRoomManager.js";
 import { SpriteColors } from "./SpriteColors.js";
 import { WHUtil } from "./WHUtil.js";
 import { UserSprite } from "./sprites/UserSprite.js";
-// block on the right side of the screen that show the information
-// about users and their associated health
 
-/**
- * ClientUser Class
- * Contains all information about a user on the client side.
- * The userId is added to a ClientRoom for a Game
- */
+/** A session's player identity, room membership and live sidebar state. */
 export class ClientUser {
-  static BLOCKSIZE = 5;
-  static powerupPoints = [
-    [20, 60],
-    [7, 100],
-    [41, 147],
-    [91, 147],
-    [97, 60],
-    [105, 100],
-  ];
   constructor(gameNetLogic) {
     this.gameNetLogic = gameNetLogic;
 
@@ -36,20 +21,16 @@ export class ClientUser {
 
     this.colors = new SpriteColors();
     this.reset();
-    this.myHeight = 158;
     this.userHeight = 60;
 
     this.roomId = null;
     this.rank = undefined;
     this.icons = undefined;
     this.clan = undefined;
-    this.ignored = false;
-    this.shipType = undefined;
+    this.shipType = 1;
 
     this.gameOver = undefined;
-    this.width = undefined;
-    this.height = undefined;
-    this.teamId = undefined;
+    this.teamId = 0;
     this.offsetCycle = undefined;
     this.healthPercent = undefined;
     this.color = undefined;
@@ -64,7 +45,6 @@ export class ClientUser {
   joinRoom(roomId, slot, shipType, teamId) {
     this.fullReset();
     this.teamId = teamId;
-    this.isInARoom = true;
     this.roomId = roomId;
     this.slot = slot;
     this.color = this.colors.colors[slot][0];
@@ -77,22 +57,10 @@ export class ClientUser {
   leaveRoom() {
     this.fullReset();
     this.teamId = 0;
-    this.isInARoom = false;
     this.roomId = null;
 
     this.slot = null;
     this.color = null;
-  }
-
-  /**
-   * Sets the slot for a ClientUser
-   * Updates the color
-   * @param {number} slot
-   */
-  setSlot(slot) {
-    this.refresh = true;
-    this.slot = slot;
-    this.color = this.colors.colors[slot][0];
   }
 
   getUserState() {
@@ -110,18 +78,6 @@ export class ClientUser {
       lostHealth: this.userSprite.lostHealth,
     };
     return packet;
-  }
-
-  // TODO this was the previous constructor
-  setClientUser(userId, username, clan, rank, icons) {
-    this.roomId = null;
-    this.username = username;
-    this.userId = userId;
-    this.clan = clan;
-    this.rank = rank;
-    this.icons = icons;
-    this.teamId = 0;
-    this.shipType = 1;
   }
 
   fullReset() {
@@ -167,35 +123,10 @@ export class ClientUser {
         11,
       );
     }
-    // TODO
-    // where to put the draw icons function?
-    // CFSkin.getSkin().drawIcons(graphics, this.icons, 97, 2, 15, 3);
     context.fillText(`wins: ${this.wins}`, 85, 24);
     context.fillText(`rank: ${this.rank != null ? this.rank : "n/a"}`, 30, 24);
-    const img = WHUtil.smallPowerups;
-    const imgWidth = 21;
-    const imgHeight = 17;
-
     for (let i = 0; i < this.numPowerups; i++) {
-      let shiftedNumber = this.powerups[i] - 6;
-      let powerupNumber;
-      if (shiftedNumber <= 0) {
-        powerupNumber = 0;
-      } else {
-        powerupNumber = shiftedNumber;
-      }
-
-      context.drawImage(
-        img,
-        powerupNumber + powerupNumber * imgWidth + 1,
-        1,
-        imgWidth,
-        imgHeight - 2,
-        34 + i * 21,
-        29,
-        imgWidth,
-        imgHeight - 2,
-      );
+      WHUtil.drawSmallPowerup(context, this.powerups[i], 34 + i * 21, 29);
     }
     let n3 = width - 10;
     let min = Math.min((n3 * this.healthPercent) / 100, n3);
@@ -213,44 +144,14 @@ export class ClientUser {
     let n6 = UserSprite.fighterData[this.shipType].shipScale;
     context.translate(n4, n5);
 
-    // TODO - get the room the user is in in another way
     const room = this.gameNetLogic.clientRoomManager.getRoomById(this.roomId);
 
-    // make a new polygon for the fighterData
     const polygon = UserSprite.previewPolygons[this.shipType];
     WHUtil.drawScaledPoly(context, polygon, n6);
     context.translate(-n4, -n5);
     if (this.teamId != 0 && room.isTeamRoom) {
       ClientUser.drawTeamShape(context, 1, 1, this.teamId);
     }
-  }
-
-  toHtml(tableRow) {
-    // TODO - add a click handler to bring up a dialog box for this user to see stats and whisper to them
-
-    // set the row's id to be the userId
-    tableRow.className = "userElementRow";
-    tableRow.id = this.userId;
-
-    const clanElement = tableRow.insertCell(0);
-    const usernameElement = tableRow.insertCell(1);
-    const roomIndexElement = tableRow.insertCell(2);
-    const rankElement = tableRow.insertCell(3);
-
-    clanElement.innerText = this.clan;
-    usernameElement.innerText = this.username;
-
-    // TODO - need to set the user's roomId on the server
-    // get the room index from the user manager
-
-    let roomIndex = this.gameNetLogic.clientRoomManager.roomIndex(this.roomId);
-    if (roomIndex != -1) {
-      roomIndexElement.innerText = roomIndex;
-    } else {
-      roomIndexElement.innerText = "-";
-    }
-    // TODO - use graphic for rank rather than text
-    rankElement.innerText = this.rank;
   }
 
   static drawTeamShape(context, x, y, teamNum) {
@@ -271,7 +172,6 @@ export class ClientUser {
     }
   }
 
-  //   void addEnemyPowerupAttack( paramShort, paramByte) {}
 
   /**
    * Read the information in a userState packet

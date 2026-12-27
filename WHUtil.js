@@ -11,6 +11,12 @@ export class WHUtil {
     return this.fullSheet ??= document.getElementById("powerupImages");
   }
 
+  // The small sheet starts at powerup 6, with a one-pixel gutter per icon.
+  static drawSmallPowerup(context, type, x, y) {
+    const column = Math.max(0, type - 6);
+    context.drawImage(this.smallPowerups, column * 22 + 1, 1, 21, 15, x, y, 21, 15);
+  }
+
   static DTOR = 0.017453292519943295;
   static RTOD = 57.29577951308232;
   static target = [

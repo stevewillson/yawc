@@ -25,14 +25,14 @@ export class ChatPanel {
       const message = input.value.trim();
       if (!message) return;
       if (this.inRoom) {
-        this.logic.network.sendRoomMessage(this.logic.userId, message);
+        this.logic.network.sendRoomMessage(message);
       } else if (message === "/help") {
         this.append(
           "Help",
           "Press Enter to send a lobby message. Select a table to join a game.",
         );
       } else {
-        this.logic.network.sendLobbyMessage(this.logic.userId, message);
+        this.logic.network.sendLobbyMessage(message);
       }
       input.value = "";
     };
