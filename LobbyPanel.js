@@ -58,6 +58,10 @@ export class LobbyPanel {
     window.alert("Incorrect room password");
   }
 
+  showStats({ rounds, wins, kills }) {
+    this.stats.textContent = `Session · ${rounds} rounds · ${wins} wins · ${kills} kills`;
+  }
+
   userAreaHtml() {
     const userArea = document.createElement("div");
     const usernameText = document.createElement("p");
@@ -65,7 +69,9 @@ export class LobbyPanel {
     usernameText.innerText = `User: ${this.gameNetLogic.username}`;
     usernameText.className = "lobbyText";
 
-    userArea.appendChild(usernameText);
+    this.stats = document.createElement("p");
+    this.showStats(this.gameNetLogic.session);
+    userArea.append(usernameText, this.stats);
 
     // make some buttons
     const instructionsButton = document.createElement("button");
@@ -175,7 +181,6 @@ export class LobbyPanel {
     lobbyPanelDiv.id = "lobbyPanelDiv";
 
     lobbyPanelDiv.style.display = "grid";
-    lobbyPanelDiv.style["grid-template-columns"] = "1fr 2fr";
 
     const leftDiv = document.createElement("div");
     const rightDiv = document.createElement("div");

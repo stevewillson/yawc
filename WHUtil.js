@@ -1,8 +1,13 @@
 import { Polygon } from "./Polygon.js";
 
 export class WHUtil {
-  // Both sprite sheets live for the lifetime of the page. Resolve them on
-  // first use so importing game modules in headless tests needs no DOM.
+  // Assets installs decoded canvases before login. Retain the lazy lookup
+  // for pages hosting these modules with the previous image markup.
+  static setSheets(full, small) {
+    this.fullSheet = full;
+    this.smallSheet = small;
+  }
+
   static get smallPowerups() {
     return this.smallSheet ??= document.getElementById("smallPowerupImages");
   }

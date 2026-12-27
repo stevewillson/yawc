@@ -13,6 +13,10 @@ export class GamePanel {
     this.showLogin();
   }
 
+  connection(label) {
+    document.getElementById("connection").textContent = label;
+  }
+
   show(panel) {
     for (const element of [this.login, this.lobby, this.room]) {
       if (element) element.hidden = element !== panel;

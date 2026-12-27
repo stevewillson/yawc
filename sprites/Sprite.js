@@ -272,6 +272,9 @@ export class Sprite {
   isCollision(sprite) {
     switch (sprite.shapeType + this.shapeType) {
       case 0: {
+        // Rectangular sprites already maintain world-space bounds. Point sprites
+        // still need the null-aware containment checks below.
+        if (sprite.shapeRect && this.shapeRect) return sprite.shapeRect.intersects(this.shapeRect);
         return this.isRectCollision(sprite);
       }
       case 1: {

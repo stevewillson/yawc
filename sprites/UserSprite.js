@@ -640,9 +640,7 @@ export class UserSprite extends Sprite {
   }
 
   fireBullet() {
-    if (this.game.gameNetLogic.soundOn) {
-      this.game.fireSound.play();
-    }
+    this.game.gameNetLogic.effects?.play("fire");
     if (this.numShots == 1) {
       this.fireBulletAngle(this.radAngle);
     } else if (this.numShots == 2) {
@@ -738,9 +736,7 @@ export class UserSprite extends Sprite {
   handleThrust() {
     this.doMaxThrust(this.thrust);
 
-    if (this.game.gameNetLogic.soundOn) {
-      this.game.thrustSound.play();
-    }
+    this.game.gameNetLogic.effects?.play("thrust");
   }
 
   firePowerup() {
@@ -748,9 +744,7 @@ export class UserSprite extends Sprite {
       let x = Math.cos(this.radAngle) * 12 + this.x;
       let y = Math.sin(this.radAngle) * 12 + this.y;
 
-      if (this.game.gameNetLogic.soundOn) {
-        this.game.fireSound.play();
-      }
+      this.game.gameNetLogic.effects?.play("fire");
 
       this.game.refreshUserBar = true;
       this.user.numPowerups--;

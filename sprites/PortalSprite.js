@@ -90,27 +90,8 @@ export class PortalSprite extends Sprite {
     // draw the bullet powerups going into the portal
     for (let i = this.outgoingPowerups.length - 1; i >= 0; i--) {
       let bulletSprite = this.outgoingPowerups[i];
-      const img = WHUtil.smallPowerups;
-      const imgWidth = 21;
-      const imgHeight = 17;
-      let shiftedNumber = bulletSprite.powerupType - 6;
-      let powerupNumber;
-      if (shiftedNumber <= 0) {
-        powerupNumber = 0;
-      } else {
-        powerupNumber = shiftedNumber;
-      }
-      context.drawImage(
-        img,
-        powerupNumber + powerupNumber * imgWidth + 1,
-        1,
-        imgWidth,
-        imgHeight - 2,
-        this.x + bulletSprite.x - 8,
-        this.y + bulletSprite.y - 5,
-        imgWidth,
-        imgHeight - 2,
-      );
+      WHUtil.drawSmallPowerup(context, bulletSprite.powerupType,
+        this.x + bulletSprite.x - 8, this.y + bulletSprite.y - 5);
     }
   }
 

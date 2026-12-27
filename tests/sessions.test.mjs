@@ -235,3 +235,17 @@ test("excessive bursts disconnect only the flooding client and release its room"
   assert.equal(server.roomManager.rooms.size, 0);
   assert.equal(b.packets.filter(p => p.type === "logout").length, 1);
 });
+
+test("heartbeats require login and only acknowledge the requesting socket", () => {
+  const { connect } = setup();
+  const a = connect(), b = connect();
+  a.send("ping");
+  assert.deepEqual(a.packets, []);
+  a.login("Pilot");
+  b.login("Observer");
+  assert.equal(a.packets[0].heartbeat, true);
+  const count = b.packets.length;
+  a.send("ping");
+  assert.deepEqual(a.packets.at(-1), { type: "pong" });
+  assert.equal(b.packets.length, count);
+});

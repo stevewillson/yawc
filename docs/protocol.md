@@ -27,6 +27,7 @@ A minimal login looks like this.
 | `changeTeam` with teamId in an idle team room | `teamChange` with slot and teamId. Gold is 1, blue is 2 and unassigned is 0. |
 | `startGame` with roomId | `roomStatusChange` with roomId, status and countdown. On success, `startGame` supplies roomId, teams and shipTypes. |
 | `leaveRoom`, `logout` | Corresponding event with userId |
+| `ping` after login | `pong` to the requesting socket only |
 | `noop` | No application response required |
 
 Supply boolean flags as JSON booleans. Omitted room flags default to false and boardSize defaults to 3. Balanced rooms require team play. For a private room, send a nonempty string password and set hasPassword to true. A public room takes an empty or omitted password.
@@ -47,3 +48,7 @@ Room statuses are `idle`, `countdown`, `playing`, `gameOver` and `delete`. Use t
 Send `userDestroyed` with killedBy set to a slot or null. The broadcast contains destroyedUserId, killerSlot and killCount. Self, teammate and unoccupied slots yield a null killerSlot and no kill credit. The elimination still counts. The server sends `gameEnd` with isTeamRoom, winnerSlot, wins and kills. In team games winnerSlot identifies the team. A value of -1 indicates no winner. Wait for the room to return to idle before a rematch.
 
 Chat uses `lobbyMessage`, `roomMessage` or `privateMessage` with message (1–500 trimmed characters). Private requests also include toUserId. Received messages identify fromUserId. The separate `userEvent` packet carries eventString and is accepted only from a living player in an active round.
+
+### Connection monitoring
+
+Login has a 15-second deadline. Servers can advertise `heartbeat: true` in `loginSuccess` under protocol 1.3. Only then does the visible client probe immediately and 15 seconds after each reply. A missing reply after 10 seconds returns the player to login. Hidden tabs defer monitoring and probe again on return. A late timer after laptop sleep triggers a fresh probe. Reconnecting creates a new session.

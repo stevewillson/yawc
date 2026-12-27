@@ -1,6 +1,11 @@
 import { PROTOCOL_VERSION } from "./Protocol.js";
 import { GameSettings } from "./GameSettings.js";
 
+const LOGIN_TIMEOUT_MS = 15000;
+const HEARTBEAT_INTERVAL_MS = 15000;
+const REPLY_TIMEOUT_MS = 10000;
+const SLEEP_GRACE_MS = 5000;
+
 export class Network {
   socket;
   gameNetLogic;
@@ -18,6 +23,7 @@ export class Network {
       return;
     }
     this.socket = socket;
+    this.deadline = setTimeout(() => this.connectionLost(socket, "Login timed out."), LOGIN_TIMEOUT_MS);
     socket.onclose = socket.onerror = () => this.connectionLost(socket);
     socket.onopen = () => {
       if (this.socket !== socket) return;
@@ -25,14 +31,46 @@ export class Network {
         type: "login", username, gameId, majorVersion, minorVersion, clientVersion: PROTOCOL_VERSION,
       });
     };
-    socket.onmessage = (e) => this.gameNetLogic.processPackets(e.data);
+    socket.onmessage = (e) => {
+      if (this.socket === socket) this.gameNetLogic.processPackets(e.data);
+    };
   }
 
-  connectionLost(socket) {
+  connected(heartbeat) {
+    clearTimeout(this.deadline);
+    if (!heartbeat) return;
+    const socket = this.socket;
+    // A resumed tab gets a fresh probe before we declare the connection stale.
+    this.probe = () => {
+      if (this.socket !== socket || document.hidden) return;
+      clearTimeout(this.deadline);
+      this.waiting = true;
+      const sent = Date.now();
+      this.sendPacket({ type: "ping" });
+      this.deadline = setTimeout(() => {
+        if (document.hidden) return;
+        // A sleeping laptop may resume directly in the foreground.
+        if (Date.now() - sent > REPLY_TIMEOUT_MS + SLEEP_GRACE_MS) return this.probe();
+        this.connectionLost(socket, "Server stopped responding.");
+      }, REPLY_TIMEOUT_MS);
+    };
+    document.addEventListener("visibilitychange", this.probe);
+    window.addEventListener("pageshow", this.probe);
+    this.probe();
+  }
+
+  pong() {
+    if (!this.waiting || !this.socket) return;
+    this.waiting = false;
+    clearTimeout(this.deadline);
+    this.deadline = setTimeout(this.probe, HEARTBEAT_INTERVAL_MS);
+  }
+
+  connectionLost(socket, reason = "Connection interrupted.") {
     // An error may be followed by close after the player has reconnected.
     if (this.socket !== socket) return;
     this.disconnect();
-    this.gameNetLogic.logout("Connection closed. Please try again.");
+    this.gameNetLogic.logout(reason + " Log in again to reconnect.", true);
   }
 
   sendPacket(packet) {
@@ -91,6 +129,12 @@ export class Network {
     if (!this.socket) return;
     const socket = this.socket;
     this.socket = null;
+    this.waiting = false;
+    clearTimeout(this.deadline);
+    if (this.probe) {
+      document.removeEventListener("visibilitychange", this.probe);
+      window.removeEventListener("pageshow", this.probe);
+    }
     socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
     if (socket.readyState < WebSocket.CLOSING) socket.close();
   }
